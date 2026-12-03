@@ -101,15 +101,58 @@ static void mod_sub(u256_t *r, const u256_t *a, const u256_t *b, const u256_t *m
         u256_add_raw(r, r, m);
 }
 
+/*
+ * Modular multiplication for the P-256 field prime only (every caller passes
+ * P256_P).  Montgomery CIOS with 32-bit limbs; two passes (x*y*R^-1, then
+ * *R^2*R^-1) give a plain modular product without keeping values in
+ * Montgomery form.
+ */
+static void mont_mul_p(u256_t *r, const u256_t *a, const u256_t *b)
+{
+    /* -P^-1 mod 2^32: P = 2^256 - 2^224 + 2^192 + 2^96 - 1, P[0] = 0xffffffff */
+    const uint32_t n0 = 1;
+    uint32_t t[10] = {0};
+    for (int i = 0; i < 8; i++) {
+        uint64_t c = 0;
+        for (int j = 0; j < 8; j++) {
+            c += (uint64_t)t[j] + (uint64_t)a->v[j] * b->v[i];
+            t[j] = (uint32_t)c;
+            c >>= 32;
+        }
+        c += t[8];
+        t[8] = (uint32_t)c;
+        t[9] = (uint32_t)(c >> 32);
+        uint32_t m = t[0] * n0;
+        c = ((uint64_t)t[0] + (uint64_t)m * P256_P.v[0]) >> 32;
+        for (int j = 1; j < 8; j++) {
+            c += (uint64_t)t[j] + (uint64_t)m * P256_P.v[j];
+            t[j - 1] = (uint32_t)c;
+            c >>= 32;
+        }
+        c += t[8];
+        t[7] = (uint32_t)c;
+        t[8] = t[9] + (uint32_t)(c >> 32);
+    }
+    u256_t res;
+    for (int i = 0; i < 8; i++)
+        res.v[i] = t[i];
+    if (t[8] || u256_cmp(&res, &P256_P) >= 0)
+        u256_sub_raw(&res, &res, &P256_P);
+    *r = res;
+}
+
+/* 2^512 mod P */
+static const u256_t P256_RR = {{
+    0x00000003, 0x00000000, 0xffffffff, 0xfffffffb,
+    0xfffffffe, 0xffffffff, 0xfffffffd, 0x00000004
+}};
+
 static void mod_mul(u256_t *r, const u256_t *a, const u256_t *b, const u256_t *m)
 {
-    u256_t acc = {{0}};
-    for (int i = 255; i >= 0; i--) {
-        mod_add(&acc, &acc, &acc, m);
-        if ((a->v[i >> 5] >> (i & 31)) & 1)
-            mod_add(&acc, &acc, b, m);
-    }
-    *r = acc;
+    u256_t t;
+    (void)m;        /* always P256_P */
+    mont_mul_p(&t, a, b);
+    mont_mul_p(r, &t, &P256_RR);
 }
 
 static void mod_sqr(u256_t *r, const u256_t *a, const u256_t *m)
@@ -140,8 +183,8 @@ static void mod_inv(u256_t *r, const u256_t *a, const u256_t *m)
 static int p256_sqrt(u256_t *r, const u256_t *a)
 {
     static const u256_t EXP_SQRT = {{
-        0x00000000, 0x00000000, 0x00000000, 0x40000000,
-        0x00000000, 0x00000000, 0x40000000, 0x3fffffff
+        0x00000000, 0x00000000, 0x40000000, 0x00000000,
+        0x00000000, 0x40000000, 0xc0000000, 0x3fffffff
     }};
     u256_t chk;
     mod_pow(r, a, &EXP_SQRT, &P256_P);
@@ -172,70 +215,122 @@ static void p256_point_neg(p256_pt_t *R, const p256_pt_t *P)
         u256_sub_raw(&R->y, &P256_P, &P->y);
 }
 
-static void p256_point_double(p256_pt_t *R, const p256_pt_t *P)
+/* Jacobian coordinates (X, Y, Z); affine x = X/Z^2, y = Y/Z^3; Z == 0 is infinity. */
+typedef struct { u256_t X, Y, Z; } p256_jac_t;
+
+static void jac_double(p256_jac_t *R, const p256_jac_t *P)
 {
-    if (P->inf || u256_is_zero(&P->y)) {
+    u256_t a, b, c, d, e, f, t;
+    if (u256_is_zero(&P->Z) || u256_is_zero(&P->Y)) {
+        memset(R, 0, sizeof(*R));
+        return;
+    }
+    mod_sqr(&a, &P->Z, &P256_P);                 /* Z^2 */
+    mod_sub(&b, &P->X, &a, &P256_P);             /* X - Z^2 */
+    mod_add(&c, &P->X, &a, &P256_P);             /* X + Z^2 */
+    mod_mul(&b, &b, &c, &P256_P);                /* X^2 - Z^4 */
+    mod_add(&c, &b, &b, &P256_P);
+    mod_add(&c, &c, &b, &P256_P);                /* M = 3(X^2 - Z^4) */
+    mod_sqr(&d, &P->Y, &P256_P);                 /* Y^2 */
+    mod_mul(&e, &P->X, &d, &P256_P);
+    mod_add(&e, &e, &e, &P256_P);
+    mod_add(&e, &e, &e, &P256_P);                /* S = 4XY^2 */
+    mod_sqr(&f, &c, &P256_P);
+    mod_add(&t, &e, &e, &P256_P);
+    mod_sub(&f, &f, &t, &P256_P);                /* X' = M^2 - 2S */
+    mod_mul(&a, &P->Y, &P->Z, &P256_P);
+    mod_add(&a, &a, &a, &P256_P);                /* Z' = 2YZ (uses old Y,Z) */
+    mod_sub(&e, &e, &f, &P256_P);
+    mod_mul(&e, &c, &e, &P256_P);
+    mod_sqr(&d, &d, &P256_P);
+    mod_add(&d, &d, &d, &P256_P);
+    mod_add(&d, &d, &d, &P256_P);
+    mod_add(&d, &d, &d, &P256_P);                /* 8Y^4 */
+    mod_sub(&e, &e, &d, &P256_P);                /* Y' = M(S - X') - 8Y^4 */
+    R->X = f; R->Y = e; R->Z = a;
+}
+
+/* R = P + Q, Q affine (Z = 1, not infinity) */
+static void jac_add_affine(p256_jac_t *R, const p256_jac_t *P, const p256_pt_t *Q)
+{
+    u256_t z2, u2, s2, h, r, h2, h3, v, t;
+    if (u256_is_zero(&P->Z)) {
+        R->X = Q->x; R->Y = Q->y;
+        memset(&R->Z, 0, sizeof(R->Z)); R->Z.v[0] = 1;
+        return;
+    }
+    mod_sqr(&z2, &P->Z, &P256_P);
+    mod_mul(&u2, &Q->x, &z2, &P256_P);
+    mod_mul(&s2, &Q->y, &z2, &P256_P);
+    mod_mul(&s2, &s2, &P->Z, &P256_P);
+    mod_sub(&h, &u2, &P->X, &P256_P);
+    mod_sub(&r, &s2, &P->Y, &P256_P);
+    if (u256_is_zero(&h)) {
+        if (u256_is_zero(&r))
+            jac_double(R, P);
+        else
+            memset(R, 0, sizeof(*R));
+        return;
+    }
+    mod_sqr(&h2, &h, &P256_P);
+    mod_mul(&h3, &h2, &h, &P256_P);
+    mod_mul(&v, &P->X, &h2, &P256_P);
+    mod_sqr(&t, &r, &P256_P);
+    mod_sub(&t, &t, &h3, &P256_P);
+    mod_sub(&t, &t, &v, &P256_P);
+    mod_sub(&t, &t, &v, &P256_P);                /* X' */
+    mod_sub(&v, &v, &t, &P256_P);
+    mod_mul(&v, &r, &v, &P256_P);
+    mod_mul(&h3, &h3, &P->Y, &P256_P);
+    mod_sub(&v, &v, &h3, &P256_P);               /* Y' */
+    mod_mul(&h, &h, &P->Z, &P256_P);             /* Z' */
+    R->X = t; R->Y = v; R->Z = h;
+}
+
+static void jac_to_affine(p256_pt_t *R, const p256_jac_t *P)
+{
+    u256_t zi, zi2, zi3;
+    if (u256_is_zero(&P->Z)) {
+        memset(R, 0, sizeof(*R));
         R->inf = 1;
         return;
     }
-    u256_t num, den, lam, lam2, tmp;
-    mod_sqr(&tmp, &P->x, &P256_P);
-    mod_add(&num, &tmp, &tmp, &P256_P);
-    mod_add(&num, &num, &tmp, &P256_P);
-    u256_t three = {{3,0,0,0,0,0,0,0}};
-    mod_sub(&num, &num, &three, &P256_P);
-
-    mod_add(&den, &P->y, &P->y, &P256_P);
-    mod_inv(&den, &den, &P256_P);
-    mod_mul(&lam, &num, &den, &P256_P);
-
-    mod_sqr(&lam2, &lam, &P256_P);
-    mod_add(&tmp, &P->x, &P->x, &P256_P);
-    mod_sub(&R->x, &lam2, &tmp, &P256_P);
-
-    mod_sub(&tmp, &P->x, &R->x, &P256_P);
-    mod_mul(&tmp, &lam, &tmp, &P256_P);
-    mod_sub(&R->y, &tmp, &P->y, &P256_P);
+    mod_inv(&zi, &P->Z, &P256_P);
+    mod_sqr(&zi2, &zi, &P256_P);
+    mod_mul(&zi3, &zi2, &zi, &P256_P);
+    mod_mul(&R->x, &P->X, &zi2, &P256_P);
+    mod_mul(&R->y, &P->Y, &zi3, &P256_P);
     R->inf = 0;
 }
 
+/* Affine P + Q (one-off, used only for the PeerElement sum) */
 static void p256_point_add(p256_pt_t *R, const p256_pt_t *P, const p256_pt_t *Q)
 {
-    if (P->inf) { *R = *Q; return; }
-    if (Q->inf) { *R = *P; return; }
-    if (u256_cmp(&P->x, &Q->x) == 0) {
-        if (u256_cmp(&P->y, &Q->y) == 0)
-            p256_point_double(R, P);
-        else
-            R->inf = 1;
-        return;
-    }
-    u256_t num, den, lam, lam2, tmp;
-    mod_sub(&num, &Q->y, &P->y, &P256_P);
-    mod_sub(&den, &Q->x, &P->x, &P256_P);
-    mod_inv(&den, &den, &P256_P);
-    mod_mul(&lam, &num, &den, &P256_P);
-
-    mod_sqr(&lam2, &lam, &P256_P);
-    mod_sub(&tmp, &lam2, &P->x, &P256_P);
-    mod_sub(&R->x, &tmp, &Q->x, &P256_P);
-
-    mod_sub(&tmp, &P->x, &R->x, &P256_P);
-    mod_mul(&tmp, &lam, &tmp, &P256_P);
-    mod_sub(&R->y, &tmp, &P->y, &P256_P);
-    R->inf = 0;
+    p256_jac_t j, o;
+    p256_pt_t Pc = *P, Qc = *Q;
+    if (Pc.inf) { *R = Qc; return; }
+    if (Qc.inf) { *R = Pc; return; }
+    j.X = Pc.x; j.Y = Pc.y;
+    memset(&j.Z, 0, sizeof(j.Z)); j.Z.v[0] = 1;
+    jac_add_affine(&o, &j, &Qc);
+    jac_to_affine(R, &o);
 }
 
+/*
+ * Left-to-right double-and-add.  Not constant time (secret-dependent branch);
+ * acceptable for a client-side driver, but see the review notes.
+ */
 static void p256_scalar_mul(p256_pt_t *R, const u256_t *k, const p256_pt_t *P)
 {
-    p256_pt_t acc;
-    acc.inf = 1;
+    p256_jac_t acc;
+    p256_pt_t Pc = *P;
+    memset(&acc, 0, sizeof(acc));
     for (int i = 255; i >= 0; i--) {
-        p256_point_double(&acc, &acc);
+        jac_double(&acc, &acc);
         if ((k->v[i >> 5] >> (i & 31)) & 1)
-            p256_point_add(&acc, &acc, P);
+            jac_add_affine(&acc, &acc, &Pc);
     }
-    *R = acc;
+    jac_to_affine(R, &acc);
 }
 
 static void sae_hmac_sha256(const uint8_t *key, size_t key_len,
@@ -519,14 +614,8 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
         memcpy(sae->kck, kck_pmk, 32);
         memcpy(sae->pmk, kck_pmk + 32, 32);
 
-        HMAC_SHA256_CTX pctx;
-        uint8_t pmkid_full[32];
-        HMAC_SHA256_Init(&pctx, keyseed, 32);
-        HMAC_SHA256_Update(&pctx, (const uint8_t *)"PMK Name", 8);
-        HMAC_SHA256_Update(&pctx, ni->ni_bssid, 6);
-        HMAC_SHA256_Update(&pctx, ic->ic_myaddr, 6);
-        HMAC_SHA256_Final(pmkid_full, &pctx);
-        memcpy(sae->pmkid, pmkid_full, 16);
+        /* IEEE 802.11-2020 12.4.5.4: PMKID = first 128 bits of (scalar + peer-scalar) mod r */
+        memcpy(sae->pmkid, ctx_be, 16);
 
         explicit_bzero(ss, sizeof(ss));
         explicit_bzero(keyseed, sizeof(keyseed));
