@@ -8,6 +8,7 @@
 #include <net80211/ieee80211_var.h>
 #include <net80211/ieee80211_priv.h>
 #include <net80211/ieee80211_sae.h>
+#include <crypto/sha1.h>
 #include <crypto/sha2.h>
 #include <crypto/hmac.h>
 
@@ -242,8 +243,8 @@ static void sae_hmac_sha256(const uint8_t *key, size_t key_len,
                             uint8_t out[32])
 {
     HMAC_SHA256_CTX ctx;
-    HMAC_SHA256_Init(&ctx, key, key_len);
-    HMAC_SHA256_Update(&ctx, data, data_len);
+    HMAC_SHA256_Init(&ctx, key, (u_int)key_len);
+    HMAC_SHA256_Update(&ctx, data, (u_int)data_len);
     HMAC_SHA256_Final(out, &ctx);
 }
 
@@ -263,10 +264,10 @@ static void sae_kdf_sha256(const uint8_t *key, size_t key_len,
         uint8_t digest[32];
         uint16_t iter_le = htole16(iter);
 
-        HMAC_SHA256_Init(&ctx, key, key_len);
+        HMAC_SHA256_Init(&ctx, key, (u_int)key_len);
         HMAC_SHA256_Update(&ctx, (const uint8_t *)&iter_le, 2);
-        HMAC_SHA256_Update(&ctx, (const uint8_t *)label, label_len);
-        HMAC_SHA256_Update(&ctx, context, ctx_len);
+        HMAC_SHA256_Update(&ctx, (const uint8_t *)label, (u_int)label_len);
+        HMAC_SHA256_Update(&ctx, context, (u_int)ctx_len);
         HMAC_SHA256_Update(&ctx, (const uint8_t *)&len_le, 2);
         HMAC_SHA256_Final(digest, &ctx);
 
@@ -302,7 +303,7 @@ static int sae_derive_pwe(p256_pt_t *PWE,
     for (uint8_t counter = 1; counter <= 40; counter++) {
         HMAC_SHA256_CTX ctx;
         HMAC_SHA256_Init(&ctx, addrs, sizeof(addrs));
-        HMAC_SHA256_Update(&ctx, pass, pass_len);
+        HMAC_SHA256_Update(&ctx, pass, (u_int)pass_len);
         HMAC_SHA256_Update(&ctx, &counter, 1);
         HMAC_SHA256_Final(pwd_seed, &ctx);
 

@@ -1,9 +1,6 @@
 #ifndef _NET80211_IEEE80211_SAE_H_
 #define _NET80211_IEEE80211_SAE_H_
 #include <sys/types.h>
-#ifdef __cplusplus
-extern "C" {
-#endif
 #define IEEE80211_SAE_GRP_19 19
 #define IEEE80211_SAE_SCALAR_LEN 32
 #define IEEE80211_SAE_COORD_LEN 32
@@ -21,7 +18,4 @@ struct ieee80211com; struct ieee80211_node;
 int ieee80211_sae_start(struct ieee80211com *ic, struct ieee80211_node *ni);
 int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni, uint16_t seq, uint16_t status, const uint8_t *payload, size_t len);
 void ieee80211_sae_reset(struct ieee80211_sae_ctx *ctx);
-#ifdef __cplusplus
-}
-#endif
 #endif

@@ -88,6 +88,8 @@ extern	int ieee80211_output(struct _ifnet *, mbuf_t, struct sockaddr *,
 		struct rtentry *);
 extern	void ieee80211_recv_mgmt(struct ieee80211com *, mbuf_t,
 		struct ieee80211_node *, struct ieee80211_rxinfo *, int);
+extern	mbuf_t ieee80211_getmgmt(int, int, u_int);
+extern	int ieee80211_mgmt_output(struct _ifnet *, struct ieee80211_node *, mbuf_t, int);
 extern	int ieee80211_send_mgmt(struct ieee80211com *, struct ieee80211_node *,
 		int, int, int);
 extern	void ieee80211_eapol_key_input(struct ieee80211com *, mbuf_t,
