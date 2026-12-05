@@ -12,6 +12,9 @@
 #include <crypto/sha2.h>
 #include <crypto/hmac.h>
 
+#define SAE_LOG(fmt, ...) kprintf("itlwm: SAE " fmt "\n", ##__VA_ARGS__)
+#define SAE_FAIL(code) do { SAE_LOG("fail at line %d (%d)", __LINE__, (int)(code)); return (code); } while (0)
+
 typedef struct { uint32_t v[8]; } u256_t;
 typedef struct { u256_t x, y; int inf; } p256_pt_t;
 
@@ -445,7 +448,7 @@ static int sae_send_commit(struct ieee80211com *ic, struct ieee80211_node *ni)
     struct ieee80211_sae_ctx *sae = &ic->ic_sae;
     size_t body_len = 2 + 2 + 2 + 2 + sae->token_len + 32 + 64;
     mbuf_t m = ieee80211_getmgmt(MBUF_DONTWAIT, MT_DATA, (u_int)body_len);
-    if (m == NULL) return ENOMEM;
+    if (m == NULL) SAE_FAIL(ENOMEM);
 
     uint8_t *p = mtod(m, uint8_t *);
     LE_WRITE_2(p, IEEE80211_AUTH_ALG_SAE); p += 2;
@@ -468,6 +471,7 @@ static int sae_send_commit(struct ieee80211com *ic, struct ieee80211_node *ni)
         ic->ic_mgt_timer = IEEE80211_TRANS_WAIT;
     else
         ieee80211_release_node(ic, ni);
+    SAE_LOG("tx auth ret=%d", ret);
     return ret;
 }
 
@@ -490,7 +494,7 @@ static int sae_send_confirm(struct ieee80211com *ic, struct ieee80211_node *ni)
 
     size_t body_len = 2 + 2 + 2 + 2 + 32;
     mbuf_t m = ieee80211_getmgmt(MBUF_DONTWAIT, MT_DATA, (u_int)body_len);
-    if (m == NULL) return ENOMEM;
+    if (m == NULL) SAE_FAIL(ENOMEM);
 
     uint8_t *p = mtod(m, uint8_t *);
     LE_WRITE_2(p, IEEE80211_AUTH_ALG_SAE); p += 2;
@@ -508,6 +512,7 @@ static int sae_send_confirm(struct ieee80211com *ic, struct ieee80211_node *ni)
         ic->ic_mgt_timer = IEEE80211_TRANS_WAIT;
     else
         ieee80211_release_node(ic, ni);
+    SAE_LOG("tx auth ret=%d", ret);
     return ret;
 }
 
@@ -518,17 +523,19 @@ void ieee80211_sae_reset(struct ieee80211_sae_ctx *ctx)
 
 int ieee80211_sae_start(struct ieee80211com *ic, struct ieee80211_node *ni)
 {
+    SAE_LOG("start passlen=%d bssid=%02x:%02x:%02x:%02x:%02x:%02x", (int)ic->ic_sae_passlen,
+        ni->ni_bssid[0], ni->ni_bssid[1], ni->ni_bssid[2], ni->ni_bssid[3], ni->ni_bssid[4], ni->ni_bssid[5]);
     struct ieee80211_sae_ctx *sae = &ic->ic_sae;
     ieee80211_sae_reset(sae);
     sae->group = IEEE80211_SAE_GRP_19;
 
     if (ic->ic_sae_passlen == 0 || ic->ic_sae_passlen > 63)
-        return EINVAL;
+        SAE_FAIL(EINVAL);
 
     p256_pt_t PWE, Elem;
     if (sae_derive_pwe(&PWE, ic->ic_myaddr, ni->ni_bssid,
                        ic->ic_sae_pass, ic->ic_sae_passlen) != 0)
-        return EINVAL;
+        SAE_FAIL(EINVAL);
 
     u256_t rand_s, mask_s, commit_s;
     sae_random_scalar(&rand_s, sae->own_rand);
@@ -552,52 +559,53 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
 {
     struct ieee80211_sae_ctx *sae = &ic->ic_sae;
 
+    SAE_LOG("rx auth seq=%d status=%d len=%d state=%d", (int)seq, (int)status, (int)len, (int)sae->state);
     if (seq == 1) {
         if (status == IEEE80211_STATUS_ANTI_CLOGGING_TOKEN_REQ) {
-            if (len < 2) return EINVAL;
+            if (len < 2) SAE_FAIL(EINVAL);
             uint16_t grp = LE_READ_2(payload);
-            if (grp != IEEE80211_SAE_GRP_19) return EINVAL;
+            if (grp != IEEE80211_SAE_GRP_19) SAE_FAIL(EINVAL);
             size_t tlen = len - 2;
-            if (tlen > IEEE80211_SAE_MAX_TOKEN_LEN) return EINVAL;
+            if (tlen > IEEE80211_SAE_MAX_TOKEN_LEN) SAE_FAIL(EINVAL);
             memcpy(sae->token, payload + 2, tlen);
             sae->token_len = tlen;
             return sae_send_commit(ic, ni);
         }
         if (status != 0 || sae->state != IEEE80211_SAE_COMMITTED || len < 98)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         uint16_t grp = LE_READ_2(payload);
-        if (grp != IEEE80211_SAE_GRP_19) return EINVAL;
+        if (grp != IEEE80211_SAE_GRP_19) SAE_FAIL(EINVAL);
 
         memcpy(sae->peer_scalar,  payload + 2,  32);
         memcpy(sae->peer_element, payload + 34, 64);
 
         if (memcmp(sae->own_scalar, sae->peer_scalar, 32) == 0 &&
             memcmp(sae->own_element, sae->peer_element, 64) == 0)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         u256_t peer_s, own_rand, one = {{1,0,0,0,0,0,0,0}};
         u256_from_be(&peer_s, sae->peer_scalar);
         if (u256_cmp(&peer_s, &one) <= 0 || u256_cmp(&peer_s, &P256_R) >= 0)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         p256_pt_t PeerElem, PWE, K, T1, T2;
         u256_from_be(&PeerElem.x, sae->peer_element);
         u256_from_be(&PeerElem.y, sae->peer_element + 32);
         PeerElem.inf = 0;
         if (!p256_point_valid(&PeerElem))
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         if (sae_derive_pwe(&PWE, ic->ic_myaddr, ni->ni_bssid,
                            ic->ic_sae_pass, ic->ic_sae_passlen) != 0)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         p256_scalar_mul(&T1, &peer_s, &PWE);
         p256_point_add(&T2, &T1, &PeerElem);
         u256_from_be(&own_rand, sae->own_rand);
         p256_scalar_mul(&K, &own_rand, &T2);
         if (K.inf)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         uint8_t ss[32], keyseed[32], salt[32] = {0};
         u256_to_be(ss, &K.x);
@@ -627,7 +635,7 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
 
     if (seq == 2) {
         if (status != 0 || sae->state != IEEE80211_SAE_CONFIRMED || len < 34)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         uint16_t peer_sc = LE_READ_2(payload);
         const uint8_t *peer_confirm = payload + 2;
@@ -645,7 +653,7 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
         HMAC_SHA256_Final(expected, &hctx);
 
         if (timingsafe_bcmp(expected, peer_confirm, 32) != 0)
-            return EAUTH;
+            SAE_FAIL(EAUTH);
 
         sae->state = IEEE80211_SAE_ACCEPTED;
 
@@ -662,8 +670,9 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
         }
 
         ieee80211_new_state(ic, IEEE80211_S_ASSOC, IEEE80211_FC0_SUBTYPE_AUTH);
+        SAE_LOG("confirm verified, PMK installed, moving to ASSOC");
         return 0;
     }
 
-    return EINVAL;
+    SAE_FAIL(EINVAL);
 }

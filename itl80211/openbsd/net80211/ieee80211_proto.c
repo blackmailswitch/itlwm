@@ -1611,6 +1611,7 @@ justcleanup:
 				    ieee80211_state_name[nstate]);
 			break;
 		case IEEE80211_S_SCAN:
+			kprintf("itlwm: auth start rsnakms=0x%x sae_passlen=%d\n", (unsigned)ni->ni_rsnakms, (int)ic->ic_sae_passlen);
 			if (ni->ni_rsnakms & IEEE80211_AKM_SAE) {
 				if (ieee80211_sae_start(ic, ni) != 0)
 					ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
