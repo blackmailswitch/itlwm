@@ -711,7 +711,7 @@ getCARD_CAPABILITIES(OSObject *object,
     cd->capabilities[7] = 0x84; // This byte contains Apple Watch unlock
     //cd->capabilities[8] = 0x40;
     //cd->capabilities[8] |= 8;//dfs white list
-    cd->capabilities[9] |= 0x08; // WPA3-Personal (SAE)
+    cd->capabilities[9] |= 0x28; // WPA3-Personal (SAE) capability test
     return kIOReturnSuccess;
 }
 
