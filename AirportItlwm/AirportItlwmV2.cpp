@@ -991,6 +991,12 @@ getCARD_CAPABILITIES(OSObject *object,
     cd->capabilities[2] = (1 << (APPLE80211_CAP_WME - 16)) |
         (1 << (APPLE80211_CAP_SHORT_GI_40MHZ - 16)) |
         (1 << (APPLE80211_CAP_SHORT_GI_20MHZ - 16));
+    // Apple80211Scan/ScanAsync reject native scan requests without capability 22
+    // (byte 2, 0x40), and use SCAN_REQ_MULTIPLE (type 86) for directed scans unless
+    // capability 73 (byte 9, 0x02) is set; Sequoia 15.4.1 times out on type 86.
+    // Both taken from Eric-AirportItlwm's WCL capabilities.
+    cd->capabilities[2] |= 0x40;
+    cd->capabilities[9] |= 0x02;
     // Apple80211Associate2 only offers SAE when BOTH the MFP capability
     // (byte 6, 0x01) and the SAE capability (byte 9, 0x08) are reported.
     // The same filter is described in Eric-AirportItlwm's getCARD_CAPABILITIES.
