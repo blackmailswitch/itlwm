@@ -651,7 +651,15 @@ int ieee80211_sae_recv_auth(struct ieee80211com *ic, struct ieee80211_node *ni,
 
         memcpy(ic->ic_psk, sae->pmk, 32);
         ic->ic_flags |= IEEE80211_F_PSK;
-        ieee80211_pmksa_add(ic, IEEE80211_AKM_SAE, ni->ni_bssid, sae->pmk, 0);
+        {
+            struct ieee80211_pmk *pmk = ieee80211_pmksa_add(ic, IEEE80211_AKM_SAE,
+                ni->ni_bssid, sae->pmk, 0);
+            /* the generic derivation does not apply to SAE: use the SAE PMKID */
+            if (pmk != NULL)
+                memcpy(pmk->pmk_pmkid, sae->pmkid, IEEE80211_PMKID_LEN);
+            memcpy(ni->ni_pmkid, sae->pmkid, IEEE80211_PMKID_LEN);
+            ni->ni_flags |= IEEE80211_NODE_PMKID;
+        }
 
         ieee80211_new_state(ic, IEEE80211_S_ASSOC, IEEE80211_FC0_SUBTYPE_AUTH);
         return 0;

@@ -1605,6 +1605,10 @@ ieee80211_choose_rsnparams(struct ieee80211com *ic)
     
     /* filter out unsupported AKMPs */
     ni->ni_rsnakms &= ic->ic_rsnakms;
+    /* WPA3-Personal: use SAE whenever the join asked for it and the AP offers it */
+    if (ic->ic_sae_passlen != 0 && (ni->ni_rsnakms & IEEE80211_AKM_SAE)) {
+        ni->ni_rsnakms = IEEE80211_AKM_SAE;
+    } else
     /* prefer SHA-256 based AKMPs if MFP is supported */
     if ((ic->ic_flags & IEEE80211_F_PSK) && (ni->ni_rsnakms &
                                              (IEEE80211_AKM_PSK | IEEE80211_AKM_SHA256_PSK))) {

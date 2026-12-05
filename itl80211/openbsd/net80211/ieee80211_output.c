@@ -1095,7 +1095,7 @@ ieee80211_add_rsn_body(u_int8_t *frm, struct ieee80211com *ic,
          (ni->ni_flags & IEEE80211_NODE_MFP));
     if (mfp) {
         rsncaps |= IEEE80211_RSNCAP_MFPC;
-        if (ic->ic_flags & IEEE80211_F_MFPR)
+        if ((ic->ic_flags & IEEE80211_F_MFPR) || ni->ni_rsnakms == IEEE80211_AKM_SAE)
             rsncaps |= IEEE80211_RSNCAP_MFPR;
     }
     if (ic->ic_flags & IEEE80211_F_PBAR)
