@@ -991,6 +991,13 @@ getCARD_CAPABILITIES(OSObject *object,
     cd->capabilities[2] = (1 << (APPLE80211_CAP_WME - 16)) |
         (1 << (APPLE80211_CAP_SHORT_GI_40MHZ - 16)) |
         (1 << (APPLE80211_CAP_SHORT_GI_20MHZ - 16));
+    // Apple80211Associate2 only offers SAE when BOTH the MFP capability
+    // (byte 6, 0x01) and the SAE capability (byte 9, 0x08) are reported.
+    // The same filter is described in Eric-AirportItlwm's getCARD_CAPABILITIES.
+    if (caps & IEEE80211_C_MFP) {
+        cd->capabilities[6] |= 0x01;
+        cd->capabilities[9] |= 0x08;
+    }
     // Tahoe WCLDeviceConfiguration::isHeSupported reads byte 17, bit 7.
     // WCL uses this capability together with the BSS HE IE for PHY reporting.
     if (caps & IEEE80211_C_HE)
