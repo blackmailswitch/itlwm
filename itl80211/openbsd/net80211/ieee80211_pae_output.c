@@ -55,7 +55,6 @@
 
 #include <net80211/ieee80211_var.h>
 #include <net80211/ieee80211_priv.h>
-extern void sae_dbg_hex(const char *tag, const u_int8_t *b, size_t n);
 
 int		ieee80211_send_eapol_key(struct ieee80211com *ic, mbuf_t m,
                                  struct ieee80211_node *ni, const struct ieee80211_ptk *ptk);
@@ -135,12 +134,6 @@ ieee80211_send_eapol_key(struct ieee80211com *ic, mbuf_t m,
 #endif
     if (info & EAPOL_KEY_KEYMIC)
         ieee80211_eapol_key_mic(key, ptk->kck);
-    if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
-        sae_dbg_hex("msg2", (const u_int8_t *)key, 4 + BE_READ_2(key->len));
-    if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
-        kprintf("itlwm: SAE eapol tx info=0x%04x len=%d mic=%02x%02x%02x%02x.. kck=%02x%02x..\n",
-                info, len, key->mic[0], key->mic[1], key->mic[2], key->mic[3],
-                ptk->kck[0], ptk->kck[1]);
     
 #ifndef IEEE80211_STA_ONLY
     /* start a 100ms timeout if an answer is expected from supplicant */
@@ -380,17 +373,6 @@ ieee80211_send_4way_msg2(struct ieee80211com *ic, struct ieee80211_node *ni,
     } else	/* RSN */
         frm = ieee80211_add_rsn(frm, ic, ni);
     size_t l = frm - (u_int8_t *)key;
-    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
-        /* dump the RSN IE carried in msg2 (must equal the one in AssocReq) */
-        const u_int8_t *ie = (const u_int8_t *)&key[1];
-        size_t iel = frm - ie, i;
-        char hx[160]; size_t o = 0;
-        for (i = 0; i < iel && o + 3 < sizeof(hx); i++)
-            o += snprintf(hx + o, sizeof(hx) - o, "%02x", ie[i]);
-        kprintf("itlwm: SAE msg2 rsnie(%d)=%s pmkidflag=%d mfpflag=%d\n",
-                (int)iel, hx, !!(ni->ni_flags & IEEE80211_NODE_PMKID),
-                !!(ni->ni_flags & IEEE80211_NODE_MFP));
-    }
     mbuf_pkthdr_setlen(m, l);
     mbuf_setlen(m, l);
     

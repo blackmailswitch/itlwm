@@ -1143,13 +1143,6 @@ ieee80211_add_rsn(u_int8_t *frm, struct ieee80211com *ic,
 
     /* write length field */
     *plen = frm - plen - 1;
-    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
-        char hx[160]; size_t o = 0, i, n = (size_t)(*plen) + 2;
-        const u_int8_t *b = plen - 1;
-        for (i = 0; i < n && o + 3 < sizeof(hx); i++)
-            o += snprintf(hx + o, sizeof(hx) - o, "%02x", b[i]);
-        kprintf("itlwm: SAE add_rsn(%d)=%s\n", (int)n, hx);
-    }
     return frm;
 }
 
