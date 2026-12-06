@@ -373,6 +373,7 @@ struct ieee80211_node {
 	u_int8_t		ni_nonce[EAPOL_KEY_NONCE_LEN];
 	u_int8_t		ni_pmk[IEEE80211_PMK_LEN];
 	u_int8_t		ni_pmkid[IEEE80211_PMKID_LEN];
+	u_int8_t		ni_sae_keyver;	/* EAPOL-Key descriptor version seen with SAE */
 	u_int64_t		ni_replaycnt;
 	u_int8_t		ni_replaycnt_ok;
 	u_int64_t		ni_reqreplaycnt;

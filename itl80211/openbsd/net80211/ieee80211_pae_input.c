@@ -138,12 +138,22 @@ ieee80211_eapol_key_input(struct ieee80211com *ic, mbuf_t m,
     
     info = BE_READ_2(key->info);
     
-    /* discard EAPOL-Key frames with an unknown descriptor version */
     desc = info & EAPOL_KEY_VERSION_MASK;
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
+        kprintf("itlwm: SAE eapol rx info=0x%04x desc=%d paylen=%d\n",
+                info, desc, paylen);
+    /* SAE: key descriptor version is 0 (AKM defined) or 3, both use AES-CMAC */
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
+        if (desc != 0 && desc != EAPOL_KEY_DESC_V3) {
+            kprintf("itlwm: SAE eapol drop: bad desc %d\n", desc);
+            goto done;
+        }
+        ni->ni_sae_keyver = (u_int8_t)desc;
+    } else
+    /* discard EAPOL-Key frames with an unknown descriptor version */
     if (desc < EAPOL_KEY_DESC_V1 || desc > EAPOL_KEY_DESC_V3)
         goto done;
-    
-    if (ieee80211_is_sha256_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
+    else if (ieee80211_is_sha256_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
         if (desc != EAPOL_KEY_DESC_V3)
             goto done;
     } else if (ni->ni_rsncipher == IEEE80211_CIPHER_CCMP ||
@@ -269,6 +279,8 @@ ieee80211_recv_4way_msg1(struct ieee80211com *ic,
             return;
         }
         memcpy(ni->ni_pmk, pmk->pmk_key, IEEE80211_PMK_LEN);
+        kprintf("itlwm: SAE msg1 PMK found (pmkid %s), sending msg2 ver=%d\n",
+                pmkid != NULL ? "in msg1" : "absent", ni->ni_sae_keyver);
     } else if (ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
         /* retrieve the PMK for this (AP,PMKID) */
         pmk = ieee80211_pmksa_find(ic, ni,
