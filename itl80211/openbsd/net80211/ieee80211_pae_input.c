@@ -54,6 +54,19 @@
 #include <net80211/ieee80211_var.h>
 #include <net80211/ieee80211_priv.h>
 
+/* DEBUG ONLY (SAE): hex dump in <=48 byte chunks so kprintf lines stay short */
+void
+sae_dbg_hex(const char *tag, const u_int8_t *b, size_t n)
+{
+    size_t off, i;
+    for (off = 0; off < n; off += 48) {
+        char hx[100]; size_t o = 0, m = (n - off > 48) ? 48 : n - off;
+        for (i = 0; i < m; i++)
+            o += snprintf(hx + o, sizeof(hx) - o, "%02x", b[off + i]);
+        kprintf("itlwm: SAEDBG %s[%d] %s\n", tag, (int)off, hx);
+    }
+}
+
 void	ieee80211_recv_4way_msg1(struct ieee80211com *,
                                  struct ieee80211_eapol_key *, struct ieee80211_node *);
 #ifndef IEEE80211_STA_ONLY
@@ -304,6 +317,16 @@ ieee80211_recv_4way_msg1(struct ieee80211com *ic,
     /* TPTK = CalcPTK(PMK, ANonce, SNonce) */
     ieee80211_derive_ptk((enum ieee80211_akm)ni->ni_rsnakms, ni->ni_pmk, ni->ni_macaddr,
                          ic->ic_myaddr, ni->ni_nonce, ic->ic_nonce, &tptk);
+    
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
+        /* DEBUG ONLY: lets us recompute PTK/MIC offline */
+        sae_dbg_hex("pmk", ni->ni_pmk, IEEE80211_PMK_LEN);
+        sae_dbg_hex("anonce", ni->ni_nonce, EAPOL_KEY_NONCE_LEN);
+        sae_dbg_hex("snonce", ic->ic_nonce, EAPOL_KEY_NONCE_LEN);
+        sae_dbg_hex("aa", ni->ni_macaddr, 6);
+        sae_dbg_hex("spa", ic->ic_myaddr, 6);
+        sae_dbg_hex("msg1", (const u_int8_t *)key, 4 + BE_READ_2(key->len));
+    }
     
     /* We are now expecting a new pairwise key. */
     ni->ni_flags |= IEEE80211_NODE_RSN_NEW_PTK;

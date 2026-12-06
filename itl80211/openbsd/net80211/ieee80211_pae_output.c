@@ -55,6 +55,7 @@
 
 #include <net80211/ieee80211_var.h>
 #include <net80211/ieee80211_priv.h>
+extern void sae_dbg_hex(const char *tag, const u_int8_t *b, size_t n);
 
 int		ieee80211_send_eapol_key(struct ieee80211com *ic, mbuf_t m,
                                  struct ieee80211_node *ni, const struct ieee80211_ptk *ptk);
@@ -134,6 +135,8 @@ ieee80211_send_eapol_key(struct ieee80211com *ic, mbuf_t m,
 #endif
     if (info & EAPOL_KEY_KEYMIC)
         ieee80211_eapol_key_mic(key, ptk->kck);
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
+        sae_dbg_hex("msg2", (const u_int8_t *)key, 4 + BE_READ_2(key->len));
     if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
         kprintf("itlwm: SAE eapol tx info=0x%04x len=%d mic=%02x%02x%02x%02x.. kck=%02x%02x..\n",
                 info, len, key->mic[0], key->mic[1], key->mic[2], key->mic[3],
