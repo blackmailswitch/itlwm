@@ -255,7 +255,21 @@ ieee80211_recv_4way_msg1(struct ieee80211com *ic,
     if (pmkid != NULL && pmkid[1] != 4 + 16)
         return;
     
-    if (ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
+        /* PMK comes from the SAE exchange (PMKSA cache) */
+        pmk = ieee80211_pmksa_find(ic, ni,
+                                   (pmkid != NULL) ? &pmkid[6] : NULL);
+        if (pmk == NULL && pmkid != NULL) {
+            kprintf("itlwm: SAE msg1 PMKID mismatch, using cached PMK\n");
+            pmk = ieee80211_pmksa_find(ic, ni, NULL);
+        }
+        if (pmk == NULL) {
+            kprintf("itlwm: SAE msg1 no PMK for %s\n",
+                    ether_sprintf(ni->ni_macaddr));
+            return;
+        }
+        memcpy(ni->ni_pmk, pmk->pmk_key, IEEE80211_PMK_LEN);
+    } else if (ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
         /* retrieve the PMK for this (AP,PMKID) */
         pmk = ieee80211_pmksa_find(ic, ni,
                                    (pmkid != NULL) ? &pmkid[6] : NULL);
