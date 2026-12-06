@@ -422,7 +422,20 @@ ieee80211_derive_ptk(enum ieee80211_akm akm, const u_int8_t *pmk,
     memcpy(&buf[12], ret ? anonce : snonce, EAPOL_KEY_NONCE_LEN);
     memcpy(&buf[44], ret ? snonce : anonce, EAPOL_KEY_NONCE_LEN);
 
-    kdf = ieee80211_is_sha256_akm(akm) ? ieee80211_kdf : ieee80211_prf;
+    if (ieee80211_is_sha256_akm(akm)) {
+        /*
+         * IEEE 802.11-2016 12.7.1.7.2: KDF-Hash-Length takes the label
+         * WITHOUT a terminating NUL and the exact PTK size in bits
+         * (384 for CCMP: KCK 128 + KEK 128 + TK 128). The SHA-1 PRF takes
+         * the NUL (23 bytes), the SHA-256 KDF must not.
+         */
+        memset(ptk, 0, sizeof(*ptk));
+        ieee80211_kdf(pmk, IEEE80211_PMK_LEN,
+            (const u_int8_t *)"Pairwise key expansion", 22,
+            buf, sizeof buf, (u_int8_t *)ptk, 48);
+        return;
+    }
+    kdf = ieee80211_prf;
     (*kdf)(pmk, IEEE80211_PMK_LEN, (const u_int8_t *)"Pairwise key expansion", 23,
         buf, sizeof buf, (u_int8_t *)ptk, sizeof(*ptk));
 }
