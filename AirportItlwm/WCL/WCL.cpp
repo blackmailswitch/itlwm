@@ -15,6 +15,7 @@
 #include <net80211/ieee80211_ioctl.h>
 #include <net80211/ieee80211_priv.h>
 #include <net80211/ieee80211_sae.h>
+#include <crypto/sha1.h>
 
 extern IOCommandGate *_fCommandGate;
 
@@ -600,7 +601,16 @@ IOReturn AirportItlwmSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &joi
             memcpy(ic->ic_sae_pass, join.saePass, join.saePassLength);
             ic->ic_sae_passlen = uint8_t(join.saePassLength);
         } else if (personal) {
-            memcpy(ic->ic_psk, join.key, sizeof(ic->ic_psk));
+            if (join.keyCipher == 10) {
+                // PBKDF2-HMAC-SHA1(passphrase, SSID, 4096) -> 256-bit PMK
+                char pass[65] = {};
+                memcpy(pass, join.saePass, join.saePassLength);
+                pbkdf2_sha1(pass, join.ssid, join.ssidLength, 4096,
+                            ic->ic_psk, sizeof(ic->ic_psk));
+                explicit_bzero(pass, sizeof(pass));
+                XYLog("WCL decodeJoin PSK: passphrase len=%u -> PMK derived\n", join.saePassLength);
+            } else
+                memcpy(ic->ic_psk, join.key, sizeof(ic->ic_psk));
             ic->ic_flags |= IEEE80211_F_PSK;
         } else if (join.keyLength == IEEE80211_PMK_LEN) {
             bool cached = true;

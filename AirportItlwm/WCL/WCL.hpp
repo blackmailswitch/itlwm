@@ -525,9 +525,13 @@ inline LegacyAuth classifyLegacyAuth(const JoinRequest &j) {
     const uint32_t enterprise = (1u << 0) | (1u << 2) | (1u << 11);
     if (j.upperAuth & ~(personal | enterprise)) return LegacyAuth::Invalid;
     if ((j.upperAuth & personal) && (j.upperAuth & enterprise)) return LegacyAuth::Invalid;
-    if (j.upperAuth & personal)
+    if (j.upperAuth & personal) {
+        if (j.keyCipher == 10)   // passphrase, PMK is derived by the driver
+            return (j.saePassLength >= 8 && j.saePassLength <= 63) ?
+                LegacyAuth::Personal : LegacyAuth::Invalid;
         return j.keyLength == 32 && (j.keyCipher == 6 || j.keyCipher == 7) ?
             LegacyAuth::Personal : LegacyAuth::Invalid;
+    }
     if (j.upperAuth & enterprise)
         return (!j.keyLength || (j.keyLength == 32 && (j.keyCipher == 6 || j.keyCipher == 7))) ?
             LegacyAuth::Enterprise : LegacyAuth::Invalid;
@@ -543,8 +547,11 @@ inline bool decodeJoin(const void *buffer, size_t length, JoinRequest &out) {
     uint16_t rsnLength = read16(p + 0xd4);
     uint32_t upperAuth = read32(p + 0x14);
     bool isSae = (upperAuth & ((1u << 12) | (1u << 13))) != 0;
+    // With the SAE capability reported, macOS hands over the raw passphrase
+    // (CIPHER_PWD = 10) for WPA2-PSK too instead of a derived PMK.
+    bool isPwd = !isSae && read32(p + 0x48) == 10;
     if (!count || count > 10 || !ssidLength || ssidLength > 32 ||
-        (!isSae && keyLength > 32) || (isSae && keyLength > 63) ||
+        (!isSae && !isPwd && keyLength > 32) || ((isSae || isPwd) && keyLength > 63) ||
         rsnLength > 257 || length < 0x218 + size_t(count) * 18)
         return false;
     if (p[0x21c] & 1)
@@ -559,7 +566,7 @@ inline bool decodeJoin(const void *buffer, size_t length, JoinRequest &out) {
     out.upperAuth = read32(p + 0x14);
     out.ssidLength = ssidLength;
     memcpy(out.ssid, p + 0x20, ssidLength);
-    if (isSae) {
+    if (isSae || isPwd) {
         out.saePassLength = keyLength;
         if (keyLength > 0 && keyLength <= 63) memcpy(out.saePass, p + 0x50, keyLength);
         out.keyLength = 0;
