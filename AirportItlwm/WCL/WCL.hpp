@@ -341,6 +341,8 @@ inline bool scanUsesProbes(bool requested, bool activeRequest) {
 // net80211 RSN IE used to validate the four-way handshake. SAE-only, mandatory
 // PMF and other AKM combinations must not be converted into WPA2 networks.
 inline size_t selectWPA2TransitionMode(uint8_t *ies, size_t length) {
+    (void)ies;
+    return length;
     if (!validIEs(ies, length))
         return length;
     bool converted = false;
@@ -484,6 +486,8 @@ struct JoinRequest {
     uint16_t channelSpec;
     uint16_t rsnLength;
     uint8_t rsn[257];
+    uint32_t saePassLength;
+    uint8_t saePass[64];
 };
 
 inline bool validCipherKey(uint32_t cipher, uint32_t length, uint16_t flags,
@@ -503,8 +507,10 @@ inline bool validRSNOverride(const uint8_t *ie, size_t length) {
         ie[4] == 0xf2 && ie[5] == 1 && ie[6] == 1 && ie[7] == 0;
 }
 
-enum class LegacyAuth { Invalid, Open, Wep, Personal, Enterprise };
+enum class LegacyAuth { Invalid, Open, Wep, Personal, Enterprise, Sae };
 inline LegacyAuth classifyLegacyAuth(const JoinRequest &j) {
+    if ((j.upperAuth & ((1u << 12) | (1u << 13))) && validRSNOverride(j.rsn, j.rsnLength) && j.lowerAuth == 1)
+        return (j.saePassLength >= 1 && j.saePassLength <= 63) ? LegacyAuth::Sae : LegacyAuth::Invalid;
     // Values from apple80211_authtype/cipher_type, used by the WCL association request.
     if (!validRSNOverride(j.rsn, j.rsnLength)) return LegacyAuth::Invalid;
     if (j.lowerAuth != 1) return LegacyAuth::Invalid;
@@ -519,9 +525,13 @@ inline LegacyAuth classifyLegacyAuth(const JoinRequest &j) {
     const uint32_t enterprise = (1u << 0) | (1u << 2) | (1u << 11);
     if (j.upperAuth & ~(personal | enterprise)) return LegacyAuth::Invalid;
     if ((j.upperAuth & personal) && (j.upperAuth & enterprise)) return LegacyAuth::Invalid;
-    if (j.upperAuth & personal)
+    if (j.upperAuth & personal) {
+        if (j.keyCipher == 10)   // passphrase, PMK is derived by the driver
+            return (j.saePassLength >= 8 && j.saePassLength <= 63) ?
+                LegacyAuth::Personal : LegacyAuth::Invalid;
         return j.keyLength == 32 && (j.keyCipher == 6 || j.keyCipher == 7) ?
             LegacyAuth::Personal : LegacyAuth::Invalid;
+    }
     if (j.upperAuth & enterprise)
         return (!j.keyLength || (j.keyLength == 32 && (j.keyCipher == 6 || j.keyCipher == 7))) ?
             LegacyAuth::Enterprise : LegacyAuth::Invalid;
@@ -535,8 +545,14 @@ inline bool decodeJoin(const void *buffer, size_t length, JoinRequest &out) {
     uint32_t count = read32(p + 0x214), ssidLength = read32(p + 0x1c);
     uint32_t keyLength = read32(p + 0x44);
     uint16_t rsnLength = read16(p + 0xd4);
+    uint32_t upperAuth = read32(p + 0x14);
+    bool isSae = (upperAuth & ((1u << 12) | (1u << 13))) != 0;
+    // With the SAE capability reported, macOS hands over the raw passphrase
+    // (CIPHER_PWD = 10) for WPA2-PSK too instead of a derived PMK.
+    bool isPwd = !isSae && read32(p + 0x48) == 10;
     if (!count || count > 10 || !ssidLength || ssidLength > 32 ||
-        keyLength > 32 || rsnLength > 257 || length < 0x218 + size_t(count) * 18)
+        (!isSae && !isPwd && keyLength > 32) || ((isSae || isPwd) && keyLength > 63) ||
+        rsnLength > 257 || length < 0x218 + size_t(count) * 18)
         return false;
     if (p[0x21c] & 1)
         return false;
@@ -550,10 +566,16 @@ inline bool decodeJoin(const void *buffer, size_t length, JoinRequest &out) {
     out.upperAuth = read32(p + 0x14);
     out.ssidLength = ssidLength;
     memcpy(out.ssid, p + 0x20, ssidLength);
-    out.keyLength = keyLength;
+    if (isSae || isPwd) {
+        out.saePassLength = keyLength;
+        if (keyLength > 0 && keyLength <= 63) memcpy(out.saePass, p + 0x50, keyLength);
+        out.keyLength = 0;
+    } else {
+        out.keyLength = keyLength;
+        memcpy(out.key, p + 0x50, keyLength);
+    }
     out.keyCipher = read32(p + 0x48);
     out.keyIndex = read16(p + 0x4e);
-    memcpy(out.key, p + 0x50, keyLength);
     memcpy(out.bssid, p + 0x21c, 6);
     out.channelSpec = read16(p + 0x228);
     out.rsnLength = rsnLength;

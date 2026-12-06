@@ -164,6 +164,25 @@ ieee80211_get_hdrlen(const struct ieee80211_frame *wh)
     return size;
 }
 
+/*
+ * 802.11w: Action frame categories that are not "robust" (802.11-2016
+ * 9.4.1.11), i.e. that may be sent unprotected when MFP is in use.
+ */
+static int
+ieee80211_action_is_robust(u_int8_t category)
+{
+    switch (category) {
+    case IEEE80211_CATEG_PUB:
+    case IEEE80211_CATEG_HT:
+    case IEEE80211_CATEG_UNPROT_WNM:
+    case IEEE80211_CATEG_SELF_PROT:
+    case IEEE80211_CATEG_VENDOR:
+        return 0;
+    default:
+        return 1;
+    }
+}
+
 /* Post-processing for drivers which perform decryption in hardware. */
 mbuf_t
 ieee80211_input_hwdecrypt(struct ieee80211com *ic, struct ieee80211_node *ni,
@@ -655,18 +674,39 @@ ieee80211_inputm(struct _ifnet *ifp, mbuf_t m, struct ieee80211_node *ni,
                 if (subtype == IEEE80211_FC0_SUBTYPE_DISASSOC ||
                     subtype == IEEE80211_FC0_SUBTYPE_DEAUTH ||
                     subtype == IEEE80211_FC0_SUBTYPE_ACTION) {
+                    mbuf_t m0 = m;
+                    
                     if (!IEEE80211_IS_MULTICAST(wh->i_addr1) &&
                         !(wh->i_fc[1] & IEEE80211_FC1_PROTECTED)) {
-                        /* unicast mgmt not encrypted */
-                        goto out;
+                        /*
+                         * Unicast mgmt not encrypted: only acceptable
+                         * for non-robust Action frames.
+                         */
+                        if (subtype != IEEE80211_FC0_SUBTYPE_ACTION ||
+                            mbuf_len(m) < sizeof(*wh) + 1 ||
+                            ieee80211_action_is_robust(
+                                ((u_int8_t *)&wh[1])[0])) {
+                            ic->ic_stats.is_rx_unencrypted++;
+                            goto out;
+                        }
+                    } else if (!IEEE80211_IS_MULTICAST(wh->i_addr1) &&
+                               (rxi->rxi_flags & IEEE80211_RXI_HWDEC)) {
+                        /* decrypted by hardware, check PN, strip IV */
+                        m = ieee80211_input_hwdecrypt(ic, ni, m, rxi);
+                        if (m == NULL) {
+                            mbuf_freem(m0);
+                            goto out;
+                        }
+                        wh = mtod(m, struct ieee80211_frame *);
+                    } else {
+                        /* do software decryption (CCMP or BIP) */
+                        m = ieee80211_decrypt(ic, m, ni);
+                        if (m == NULL) {
+                            /* XXX stats */
+                            goto out;
+                        }
+                        wh = mtod(m, struct ieee80211_frame *);
                     }
-                    /* do software decryption */
-                    m = ieee80211_decrypt(ic, m, ni);
-                    if (m == NULL) {
-                        /* XXX stats */
-                        goto out;
-                    }
-                    wh = mtod(m, struct ieee80211_frame *);
                 }
             } else if ((ic->ic_flags & IEEE80211_F_RSNON) &&
                        (wh->i_fc[1] & IEEE80211_FC1_PROTECTED)) {
@@ -1477,6 +1517,8 @@ ieee80211_parse_rsn_akm(const u_int8_t selector[4])
                 return IEEE80211_AKM_SHA256_8021X;
             case 6:    /* PSK with SHA256 KDF */
                 return IEEE80211_AKM_SHA256_PSK;
+            case 8:    /* SAE (WPA3-Personal) */
+                return IEEE80211_AKM_SAE;
         }
     }
     return IEEE80211_AKM_NONE;    /* ignore unknown AKMs */
@@ -2327,6 +2369,14 @@ ieee80211_recv_auth(struct ieee80211com *ic, mbuf_t m,
     DPRINTF(("auth %d seq %d from %s\n", algo, seq,
              ether_sprintf((u_int8_t *)wh->i_addr2)));
     
+    if (algo == IEEE80211_AUTH_ALG_SAE) {
+        const u_int8_t *efrm = mtod(m, const u_int8_t *) + mbuf_len(m);
+        ic->ic_deauth_reason = IEEE80211_REASON_UNSPECIFIED;
+        ic->ic_assoc_status = 0xffff;
+        if (ieee80211_sae_recv_auth(ic, ni, seq, status, frm, efrm - frm) != 0)
+            ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
+        return;
+    }
     /* only "open" auth mode is supported */
     if (algo != IEEE80211_AUTH_ALG_OPEN) {
         DPRINTF(("unsupported auth algorithm %d from %s\n",
@@ -3016,6 +3066,16 @@ ieee80211_recv_disassoc(struct ieee80211com *ic, mbuf_t m,
                           ic->ic_state == IEEE80211_S_RUN);
             int roamscan = bgscan &&
                         (ic->ic_flags & IEEE80211_F_DISABLE_BG_AUTO_CONNECT) == 0;
+            /*
+             * A disassoc only ends an association we have. Before that it
+             * refers to a stale session: after sleep the AP still holds one
+             * and drops it with a disassoc when our new AUTH arrives. Moving
+             * to ASSOC then sends an assoc request the AP ignores (we are
+             * not authenticated) and the join times out. mac80211 ignores
+             * it likewise; let the authentication finish.
+             */
+            if (ic->ic_state < IEEE80211_S_ASSOC)
+                break;
             if (!roamscan) /* ignore disassoc during bgscan */
                 ieee80211_new_state(ic, IEEE80211_S_ASSOC,
                                     IEEE80211_FC0_SUBTYPE_DISASSOC);

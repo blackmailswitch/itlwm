@@ -21,6 +21,8 @@
 /* End PBXAggregateTarget section */
 
 /* Begin PBXBuildFile section */
+		A7E000012026120300000001 /* ieee80211_sae.h in Headers */ = {isa = PBXBuildFile; fileRef = A7E000022026120300000001 /* ieee80211_sae.h */; };
+		A7E000032026120300000001 /* ieee80211_sae.c in Sources */ = {isa = PBXBuildFile; fileRef = A7E000042026120300000001 /* ieee80211_sae.c */; };
 		A112F5371BD949CD8CA19D88 /* WCL.cpp in Sources */ = {isa = PBXBuildFile; fileRef = A112F5371BD949CD8CA19D89 /* WCL.cpp */; };
 		024A07B023FCBC3C009FBA6C /* itlwm.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 024A07AF23FCBC3C009FBA6C /* itlwm.hpp */; };
 		024A07B223FCBC3C009FBA6C /* itlwm.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 024A07B123FCBC3C009FBA6C /* itlwm.cpp */; };
@@ -1062,6 +1064,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A7E000022026120300000001 /* ieee80211_sae.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = ieee80211_sae.h; sourceTree = "<group>"; };
+		A7E000042026120300000001 /* ieee80211_sae.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = ieee80211_sae.c; sourceTree = "<group>"; };
 		A112F5371BD949CD8CA19D89 /* WCL.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = AirportItlwm/WCL/WCL.cpp; sourceTree = SOURCE_ROOT; };
 		024A07AC23FCBC3C009FBA6C /* itlwm.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = itlwm.kext; sourceTree = BUILT_PRODUCTS_DIR; };
 		024A07AF23FCBC3C009FBA6C /* itlwm.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = itlwm.hpp; sourceTree = "<group>"; };
@@ -1293,7 +1297,7 @@
 		F8F884F22791286E00545F2C /* iwlwifi-Qu-b0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-b0-jf-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F32791289200545F2C /* iwlwifi-Qu-c0-hr-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-c0-hr-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F42791289C00545F2C /* iwlwifi-Qu-c0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-c0-jf-b0-68.ucode"; sourceTree = "<group>"; };
-		F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-hr-b0-68.ucode"; sourceTree = "<group>"; };
+		F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-77.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-hr-b0-77.ucode"; sourceTree = "<group>"; };
 		F8F884F6279128C400545F2C /* iwlwifi-QuZ-a0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-jf-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F7279128DD00545F2C /* iwlwifi-so-a0-gf-a0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-so-a0-gf-a0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F92791293C00545F2C /* iwlwifi-so-a0-gf4-a0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-so-a0-gf4-a0-68.ucode"; sourceTree = "<group>"; };
@@ -1325,7 +1329,7 @@
 		F8F884F22791286E00545F2C /* iwlwifi-Qu-b0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-b0-jf-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F32791289200545F2C /* iwlwifi-Qu-c0-hr-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-c0-hr-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F42791289C00545F2C /* iwlwifi-Qu-c0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-Qu-c0-jf-b0-68.ucode"; sourceTree = "<group>"; };
-		F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-hr-b0-68.ucode"; sourceTree = "<group>"; };
+		F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-77.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-hr-b0-77.ucode"; sourceTree = "<group>"; };
 		F8F884F6279128C400545F2C /* iwlwifi-QuZ-a0-jf-b0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-QuZ-a0-jf-b0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F7279128DD00545F2C /* iwlwifi-so-a0-gf-a0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-so-a0-gf-a0-68.ucode"; sourceTree = "<group>"; };
 		F8F884F92791293C00545F2C /* iwlwifi-so-a0-gf4-a0-68.ucode */ = {isa = PBXFileReference; lastKnownFileType = file; path = "iwlwifi-so-a0-gf4-a0-68.ucode"; sourceTree = "<group>"; };
@@ -1567,7 +1571,7 @@
 				F8F884F42791289C00545F2C /* iwlwifi-Qu-c0-jf-b0-68.ucode */,
 				F8F884F02791284800545F2C /* iwlwifi-cc-a0-68.ucode */,
 				F8F884F12791285A00545F2C /* iwlwifi-Qu-b0-hr-b0-68.ucode */,
-				F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-68.ucode */,
+				F8F884F5279128B300545F2C /* iwlwifi-QuZ-a0-hr-b0-77.ucode */,
 				F8F884FC2791296C00545F2C /* iwlwifi-ty-a0-gf-a0-68.ucode */,
 				F8E3806526D533D400568FEB /* iwlwifi-ty-a0-gf-a0.pnvm */,
 				F8F884F7279128DD00545F2C /* iwlwifi-so-a0-gf-a0-68.ucode */,
@@ -1765,6 +1769,8 @@
 				F8C2EC4C2408031A007A9422 /* ieee80211_node.c */,
 				F8C2EC4D2408031A007A9422 /* ieee80211_pae_output.c */,
 				F8C2EC4E2408031A007A9422 /* ieee80211_var.h */,
+				A7E000022026120300000001 /* ieee80211_sae.h */,
+				A7E000042026120300000001 /* ieee80211_sae.c */,
 				F8C594D125FD935B0007D19C /* ieee80211_ra.c */,
 				F8C594D225FD935B0007D19C /* ieee80211_ra.h */,
 			);
@@ -1872,6 +1878,7 @@
 				F8C2EC9C2408062D007A9422 /* pcireg.h in Headers */,
 				F8C2EC9624080557007A9422 /* _if_ether.h in Headers */,
 				F8C2EC6E2408031A007A9422 /* ieee80211_var.h in Headers */,
+				A7E000012026120300000001 /* ieee80211_sae.h in Headers */,
 				F8C2EC9924080557007A9422 /* _null.h in Headers */,
 				F8C2EC9A24080557007A9422 /* timeout.h in Headers */,
 				024A084523FCBC6C009FBA6C /* hmac.h in Headers */,
@@ -2662,6 +2669,7 @@
 				F8C2EC502408031A007A9422 /* _string.c in Sources */,
 				024A082E23FCBC6C009FBA6C /* aes.c in Sources */,
 				F8C2EC4F2408031A007A9422 /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				024A07B223FCBC3C009FBA6C /* itlwm.cpp in Sources */,
 				024A084923FCBC6C009FBA6C /* ecb_enc.c in Sources */,
 				024A084F23FCBC6C009FBA6C /* md5.c in Sources */,
@@ -2716,6 +2724,7 @@
 				35CBE673251CB89700435CBC /* FwBinary.cpp in Sources */,
 				F837C9212724577F00B2C499 /* coex.cpp in Sources */,
 				35CBE675251CB89700435CBC /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				35CBE676251CB89700435CBC /* AirportItlwmInterface.cpp in Sources */,
 				35CBE677251CB89700435CBC /* _string.c in Sources */,
 				35CBE678251CB89700435CBC /* ieee80211_ioctl.c in Sources */,
@@ -2796,6 +2805,7 @@
 				35CBE6DD251CB8BF00435CBC /* FwBinary.cpp in Sources */,
 				F837C91F2724577F00B2C499 /* coex.cpp in Sources */,
 				35CBE6DF251CB8BF00435CBC /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				35CBE6E0251CB8BF00435CBC /* AirportItlwmInterface.cpp in Sources */,
 				35CBE6E1251CB8BF00435CBC /* _string.c in Sources */,
 				35CBE6E2251CB8BF00435CBC /* ieee80211_ioctl.c in Sources */,
@@ -2876,6 +2886,7 @@
 				35CBE748251CB8CA00435CBC /* FwBinary.cpp in Sources */,
 				F837C91E2724577F00B2C499 /* coex.cpp in Sources */,
 				35CBE74A251CB8CA00435CBC /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				35CBE74B251CB8CA00435CBC /* AirportItlwmInterface.cpp in Sources */,
 				35CBE74C251CB8CA00435CBC /* _string.c in Sources */,
 				35CBE74D251CB8CA00435CBC /* ieee80211_ioctl.c in Sources */,
@@ -2955,6 +2966,7 @@
 				F897ECCD266EFF93005EE8F7 /* _task.cpp in Sources */,
 				F897ECCE266EFF93005EE8F7 /* FwBinary.cpp in Sources */,
 				F897ECD0266EFF93005EE8F7 /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F897ECD1266EFF93005EE8F7 /* AirportItlwmInterface.cpp in Sources */,
 				F897ECD2266EFF93005EE8F7 /* _string.c in Sources */,
 				F897ECD3266EFF93005EE8F7 /* ieee80211_ioctl.c in Sources */,
@@ -3037,6 +3049,7 @@
 				F89B6BF3250231E3000F77FF /* FwBinary.cpp in Sources */,
 				F837C9202724577F00B2C499 /* coex.cpp in Sources */,
 				F89B6BF5250231E3000F77FF /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F8CA44A325091AF60036119A /* AirportItlwmInterface.cpp in Sources */,
 				F89B6BF6250231E3000F77FF /* _string.c in Sources */,
 				F89B6BF7250231E3000F77FF /* ieee80211_ioctl.c in Sources */,
@@ -3117,6 +3130,7 @@
 				F8AE650C285471560085B4CF /* _task.cpp in Sources */,
 				F8AE650D285471560085B4CF /* FwBinary.cpp in Sources */,
 				F8AE650F285471560085B4CF /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F8AE6510285471560085B4CF /* AirportItlwmInterface.cpp in Sources */,
 				F8AE6511285471560085B4CF /* _string.c in Sources */,
 				F8AE6512285471560085B4CF /* ieee80211_ioctl.c in Sources */,
@@ -3198,6 +3212,7 @@
 				F8B210BE2A2EC2680043ECBD /* _task.cpp in Sources */,
 				F8B210BF2A2EC2680043ECBD /* FwBinary.cpp in Sources */,
 				F8B210C02A2EC2680043ECBD /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F8B210C22A2EC2680043ECBD /* _string.c in Sources */,
 				F8B210C32A2EC2680043ECBD /* ieee80211_ioctl.c in Sources */,
 				F8B210C42A2EC2680043ECBD /* ieee80211.c in Sources */,
@@ -3279,6 +3294,7 @@
 				F8D94CA92B9ABFE20081A3C4 /* _task.cpp in Sources */,
 				F8D94CAA2B9ABFE20081A3C4 /* FwBinary.cpp in Sources */,
 				F8D94CAB2B9ABFE20081A3C4 /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F8D94CAC2B9ABFE20081A3C4 /* _string.c in Sources */,
 				F8D94CAD2B9ABFE20081A3C4 /* ieee80211_ioctl.c in Sources */,
 				F8D94CAE2B9ABFE20081A3C4 /* ieee80211.c in Sources */,
@@ -3361,6 +3377,7 @@
 				F8D94CA92B9ABFE20081A3C4 /* _task.cpp in Sources */,
 				F8D94CAA2B9ABFE20081A3C4 /* FwBinary.cpp in Sources */,
 				F8D94CAB2B9ABFE20081A3C4 /* ieee80211_proto.c in Sources */,
+				A7E000032026120300000001 /* ieee80211_sae.c in Sources */,
 				F8D94CAC2B9ABFE20081A3C4 /* _string.c in Sources */,
 				F8D94CAD2B9ABFE20081A3C4 /* ieee80211_ioctl.c in Sources */,
 				F8D94CAE2B9ABFE20081A3C4 /* ieee80211.c in Sources */,

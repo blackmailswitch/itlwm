@@ -422,7 +422,20 @@ ieee80211_derive_ptk(enum ieee80211_akm akm, const u_int8_t *pmk,
     memcpy(&buf[12], ret ? anonce : snonce, EAPOL_KEY_NONCE_LEN);
     memcpy(&buf[44], ret ? snonce : anonce, EAPOL_KEY_NONCE_LEN);
 
-    kdf = ieee80211_is_sha256_akm(akm) ? ieee80211_kdf : ieee80211_prf;
+    if (ieee80211_is_sha256_akm(akm)) {
+        /*
+         * IEEE 802.11-2016 12.7.1.7.2: KDF-Hash-Length takes the label
+         * WITHOUT a terminating NUL and the exact PTK size in bits
+         * (384 for CCMP: KCK 128 + KEK 128 + TK 128). The SHA-1 PRF takes
+         * the NUL (23 bytes), the SHA-256 KDF must not.
+         */
+        memset(ptk, 0, sizeof(*ptk));
+        ieee80211_kdf(pmk, IEEE80211_PMK_LEN,
+            (const u_int8_t *)"Pairwise key expansion", 22,
+            buf, sizeof buf, (u_int8_t *)ptk, 48);
+        return;
+    }
+    kdf = ieee80211_prf;
     (*kdf)(pmk, IEEE80211_PMK_LEN, (const u_int8_t *)"Pairwise key expansion", 23,
         buf, sizeof buf, (u_int8_t *)ptk, sizeof(*ptk));
 }
@@ -506,6 +519,7 @@ ieee80211_eapol_key_mic(struct ieee80211_eapol_key *key, const u_int8_t *kck)
         /* truncate HMAC-SHA1 to its 128 MSBs */
         memcpy(key->mic, digest, EAPOL_KEY_MIC_LEN);
         break;
+    case 0: /* AKM defined (SAE): AES-CMAC / AES key wrap */
     case EAPOL_KEY_DESC_V3:
         AES_CMAC_Init(&ctx.cmac);
         AES_CMAC_SetKey(&ctx.cmac, kck);
@@ -572,6 +586,7 @@ ieee80211_eapol_key_encrypt(struct ieee80211com *ic,
         rc4_crypt(&ctx.rc4, data, data, len);
         break;
     case EAPOL_KEY_DESC_V2:
+    case 0: /* AKM defined (SAE): AES-CMAC / AES key wrap */
     case EAPOL_KEY_DESC_V3:
         if (len < 16 || (len & 7) != 0) {
             /* insert padding */
@@ -625,6 +640,7 @@ ieee80211_eapol_key_decrypt(struct ieee80211_eapol_key *key,
         rc4_crypt(&ctx.rc4, data, data, len);
         return 0;
     case EAPOL_KEY_DESC_V2:
+    case 0: /* AKM defined (SAE): AES-CMAC / AES key wrap */
     case EAPOL_KEY_DESC_V3:
         /* Key Data Length must be a multiple of 8 */
         if (len < 16 + 8 || (len & 7) != 0)

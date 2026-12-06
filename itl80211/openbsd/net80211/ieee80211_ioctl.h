@@ -257,6 +257,7 @@ struct ieee80211_wpapsk {
 #define IEEE80211_WPA_AKM_8021X		0x02
 #define IEEE80211_WPA_AKM_SHA256_PSK	0x04
 #define IEEE80211_WPA_AKM_SHA256_8021X	0x08
+#define IEEE80211_WPA_AKM_SAE		0x10
 
 struct ieee80211_wpaparams {
 	char	i_name[IFNAMSIZ];		/* if_name, e.g. "wi0" */
@@ -430,6 +431,7 @@ struct ieee80211_nodereq_all {
 #define IEEE80211_F_NOMIMO    0x00000008    /* CONF: disable MIMO */
 #define IEEE80211_F_NOVHT       0x00000010  /* CONF: disable 11ac */
 #define IEEE80211_F_NOHT40      0x00000020  /* CONF: disable 40mhz on 2.4Ghz channel */
+#define IEEE80211_F_NOAMSDU     0x00000040  /* CONF: disable TX A-MSDU */
 #define IEEE80211_F_USERBITS    "\20\01HIDENWID\02NOBRIDGE\03STAYAUTH\04NOMIMO"
 
 struct ieee80211_flags {

@@ -138,12 +138,22 @@ ieee80211_eapol_key_input(struct ieee80211com *ic, mbuf_t m,
     
     info = BE_READ_2(key->info);
     
-    /* discard EAPOL-Key frames with an unknown descriptor version */
     desc = info & EAPOL_KEY_VERSION_MASK;
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE)
+        kprintf("itlwm: SAE eapol rx info=0x%04x desc=%d paylen=%d\n",
+                info, desc, paylen);
+    /* SAE: key descriptor version is 0 (AKM defined) or 3, both use AES-CMAC */
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
+        if (desc != 0 && desc != EAPOL_KEY_DESC_V3) {
+            kprintf("itlwm: SAE eapol drop: bad desc %d\n", desc);
+            goto done;
+        }
+        ni->ni_sae_keyver = (u_int8_t)desc;
+    } else
+    /* discard EAPOL-Key frames with an unknown descriptor version */
     if (desc < EAPOL_KEY_DESC_V1 || desc > EAPOL_KEY_DESC_V3)
         goto done;
-    
-    if (ieee80211_is_sha256_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
+    else if (ieee80211_is_sha256_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
         if (desc != EAPOL_KEY_DESC_V3)
             goto done;
     } else if (ni->ni_rsncipher == IEEE80211_CIPHER_CCMP ||
@@ -255,7 +265,21 @@ ieee80211_recv_4way_msg1(struct ieee80211com *ic,
     if (pmkid != NULL && pmkid[1] != 4 + 16)
         return;
     
-    if (ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
+    if (ni->ni_rsnakms == IEEE80211_AKM_SAE) {
+        /* PMK comes from the SAE exchange (PMKSA cache) */
+        pmk = ieee80211_pmksa_find(ic, ni,
+                                   (pmkid != NULL) ? &pmkid[6] : NULL);
+        if (pmk == NULL && pmkid != NULL) {
+            kprintf("itlwm: SAE msg1 PMKID mismatch, using cached PMK\n");
+            pmk = ieee80211_pmksa_find(ic, ni, NULL);
+        }
+        if (pmk == NULL) {
+            kprintf("itlwm: SAE msg1 no PMK for %s\n",
+                    ether_sprintf(ni->ni_macaddr));
+            return;
+        }
+        memcpy(ni->ni_pmk, pmk->pmk_key, IEEE80211_PMK_LEN);
+    } else if (ieee80211_is_8021x_akm((enum ieee80211_akm)ni->ni_rsnakms)) {
         /* retrieve the PMK for this (AP,PMKID) */
         pmk = ieee80211_pmksa_find(ic, ni,
                                    (pmkid != NULL) ? &pmkid[6] : NULL);
@@ -578,6 +602,10 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
         
         /* map PTK to 802.11 key */
         k = &ni->ni_pairwise_key;
+        /* free software crypto context of the previous PTK, if any */
+        if (k->k_cipher == IEEE80211_CIPHER_CCMP &&
+            (k->k_flags & IEEE80211_KEY_SWCRYPTO))
+            ieee80211_ccmp_delete_key(ic, k);
         memset(k, 0, sizeof(*k));
         k->k_cipher = ni->ni_rsncipher;
         k->k_rsc[0] = prsc;
@@ -595,7 +623,8 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
                 goto deauth;
         }
         ni->ni_flags &= ~IEEE80211_NODE_RSN_NEW_PTK;
-        ni->ni_flags &= ~IEEE80211_NODE_TXRXPROT;
+        ni->ni_flags &= ~(IEEE80211_NODE_TXRXPROT |
+            IEEE80211_NODE_TXRXMGMTPROT);
         ni->ni_flags |= IEEE80211_NODE_RXPROT;
     } else if (ni->ni_rsncipher != IEEE80211_CIPHER_USEGROUP)
         XYLog("%s: unexpected pairwise key update received from %s\n",
@@ -675,8 +704,12 @@ ieee80211_recv_4way_msg3(struct ieee80211com *ic,
             }
         }
     }
-    if (info & EAPOL_KEY_INSTALL)
+    if (info & EAPOL_KEY_INSTALL) {
         ni->ni_flags |= IEEE80211_NODE_TXRXPROT;
+        /* 802.11w: PTK and IGTK are installed, protect robust mgmt frames */
+        if (ni->ni_flags & IEEE80211_NODE_MFP)
+            ni->ni_flags |= IEEE80211_NODE_TXRXMGMTPROT;
+    }
     
     if (info & EAPOL_KEY_SECURE) {
         ni->ni_flags |= IEEE80211_NODE_TXRXPROT;

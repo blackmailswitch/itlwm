@@ -373,6 +373,7 @@ struct ieee80211_node {
 	u_int8_t		ni_nonce[EAPOL_KEY_NONCE_LEN];
 	u_int8_t		ni_pmk[IEEE80211_PMK_LEN];
 	u_int8_t		ni_pmkid[IEEE80211_PMKID_LEN];
+	u_int8_t		ni_sae_keyver;	/* EAPOL-Key descriptor version seen with SAE */
 	u_int64_t		ni_replaycnt;
 	u_int8_t		ni_replaycnt_ok;
 	u_int64_t		ni_reqreplaycnt;
@@ -412,6 +413,7 @@ struct ieee80211_node {
     
     /* VHT state */
     uint32_t        ni_vhtcaps;
+    uint8_t         ni_vht_peer_max_mpdu;  /* AP's own VHT max MPDU length code (0-2), not intersected */
     uint16_t        ni_vht_basicmcs;
     uint16_t        ni_vht_pad2;
     struct ieee80211_vht_mcs_info    ni_vht_mcsinfo;
@@ -478,6 +480,8 @@ struct ieee80211_node {
 	(IEEE80211_NODE_TXPROT | IEEE80211_NODE_RXPROT)
 #define IEEE80211_NODE_RXMGMTPROT	0x0020	/* RX MMPDU protection ON */
 #define IEEE80211_NODE_TXMGMTPROT	0x0040	/* TX MMPDU protection ON */
+#define IEEE80211_NODE_TXRXMGMTPROT	\
+	(IEEE80211_NODE_TXMGMTPROT | IEEE80211_NODE_RXMGMTPROT)
 #define IEEE80211_NODE_MFP		0x0080	/* MFP negotiated */
 #define IEEE80211_NODE_PMK		0x0100	/* ni_pmk set */
 #define IEEE80211_NODE_PMKID		0x0200	/* ni_pmkid set */
