@@ -445,6 +445,14 @@ static const uint8_t iwx_nvm_channels_uhb[] = {
 #endif
 };
 
+/* 6-7 GHz channel numbers in the order of the firmware's NVM channel profile */
+static const uint8_t iwx_nvm_channels_6ghz[] = {
+   1, 5, 9, 13, 17, 21, 25, 29, 33, 37, 41, 45, 49, 53, 57, 61, 65, 69,
+   73, 77, 81, 85, 89, 93, 97, 101, 105, 109, 113, 117, 121, 125, 129,
+   133, 137, 141, 145, 149, 153, 157, 161, 165, 169, 173, 177, 181, 185,
+   189, 193, 197, 201, 205, 209, 213, 217, 221, 225, 229, 233
+};
+
 #define IWX_NUM_2GHZ_CHANNELS    14
 #define IWX_FIRST_2GHZ_HT_MINUS        5
 #define IWX_LAST_2GHZ_HT_PLUS        9
@@ -4154,6 +4162,46 @@ uint32_t *channel_profile_v4, int nchan_profile)
               hw_value,
               channel->ic_flags,
               (!IEEE80211_IS_CHAN_2GHZ(channel)) ? "5.2" : "2.4"));
+    }
+
+    /*
+     * PROBE ONLY (6 GHz bring-up step 1): report what the firmware's
+     * regulatory profile (LAR) allows on 6-7 GHz. Nothing is enabled yet,
+     * because net80211 indexes ic_channels[] by channel number and 6 GHz
+     * channel numbers collide with 2.4/5 GHz ones.
+     */
+    if (sc->sc_uhb_supported && channel_profile_v4 &&
+        nchan_profile >= (int)(nitems(iwx_nvm_channels_uhb) +
+        nitems(iwx_nvm_channels_6ghz))) {
+        const uint32_t *prof = channel_profile_v4 + nitems(iwx_nvm_channels_uhb);
+        char list[256];
+        size_t o = 0, i;
+        int nvalid = 0, nactive = 0, nindoor = 0, n80 = 0, n160 = 0;
+
+        XYLog("6GHz probe: sku_cap_band_52GHz=%d lar_enabled=%d\n",
+            data->sku_cap_band_52GHz_enable, data->lar_enabled);
+        for (i = 0; i < nitems(iwx_nvm_channels_6ghz); i++) {
+            uint32_t f = le32_to_cpup(prof + i);
+            if (!(f & IWX_NVM_CHANNEL_VALID))
+                continue;
+            nvalid++;
+            if (f & IWX_NVM_CHANNEL_ACTIVE) nactive++;
+            if (f & IWX_NVM_CHANNEL_INDOOR_ONLY) nindoor++;
+            if (f & IWX_NVM_CHANNEL_80MHZ) n80++;
+            if (f & IWX_NVM_CHANNEL_160MHZ) n160++;
+            if (o + 24 < sizeof(list))
+                o += snprintf(list + o, sizeof(list) - o, "%d%s%s ",
+                    iwx_nvm_channels_6ghz[i],
+                    (f & IWX_NVM_CHANNEL_ACTIVE) ? "" : "p",
+                    (f & IWX_NVM_CHANNEL_INDOOR_ONLY) ? "i" : "");
+        }
+        XYLog("6GHz probe: %d/%zu channels valid (active %d, indoor-only %d, 80MHz %d, 160MHz %d)\n",
+            nvalid, nitems(iwx_nvm_channels_6ghz), nactive, nindoor, n80, n160);
+        if (nvalid)
+            XYLog("6GHz probe: valid channels (p=passive only, i=indoor only): %s\n", list);
+    } else {
+        XYLog("6GHz probe: not available (uhb=%d v4=%d nprofile=%d)\n",
+            sc->sc_uhb_supported, channel_profile_v4 != NULL, nchan_profile);
     }
 }
 
