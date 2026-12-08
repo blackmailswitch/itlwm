@@ -11139,6 +11139,11 @@ iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
 
     DPRINTF(("MCC status=0x%x mcc=0x%x cap=0x%x time=0x%x geo_info=0x%x source_id=0x%d n_channels=%u\n",
              resp->status, resp->mcc, resp->cap, resp->time, resp->geo_info, resp->source_id, resp->n_channels));
+    XYLog("MCC resp (req %c%c): status=0x%x mcc=0x%x(%c%c) cap=0x%x geo_info=0x%x source=%d n_channels=%u\n",
+          alpha2[0], alpha2[1], le32toh(resp->status), le16toh(resp->mcc),
+          (le16toh(resp->mcc) >> 8) & 0xff, le16toh(resp->mcc) & 0xff,
+          le16toh(resp->cap), le16toh(resp->geo_info), resp->source_id,
+          le32toh(resp->n_channels));
 
     /* Update channel map for net80211 and our scan configuration. */
     iwx_init_channel_map(sc, NULL, resp->channels, resp->n_channels);
@@ -11289,6 +11294,9 @@ iwx_init_hw(struct iwx_softc *sc)
                    DEVNAME(sc), err);
             goto err;
         }
+        /* PROBE ONLY: see whether a real country unlocks 6 GHz channels. */
+        if (iwx_send_update_mcc_cmd(sc, "RO"))
+            XYLog("%s: probe MCC RO failed\n", DEVNAME(sc));
     }
     
     err = iwx_config_umac_scan(sc);
