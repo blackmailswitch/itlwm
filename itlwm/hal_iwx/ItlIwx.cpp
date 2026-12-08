@@ -6352,7 +6352,7 @@ iwx_rx_mpdu_mq(struct iwx_softc *sc, mbuf_t m, void *pktdata,
     /* WIP 6 GHz: net80211 can't represent these channels yet, so log and drop. */
     if (sc->sc_device_family >= IWX_DEVICE_FAMILY_AX210 &&
         isset(sc->sc_ucode_api, IWX_UCODE_TLV_API_BAND_IN_RX_DATA) &&
-        ((desc->v3.mac_phy_idx & IWX_RX_MPDU_BAND_MASK) >> IWX_RX_MPDU_BAND_POS) ==
+        ((desc->mac_phy_idx & IWX_RX_MPDU_BAND_MASK) >> IWX_RX_MPDU_BAND_POS) ==
         IWX_PHY_BAND_6) {
         iwx_sniff_6ghz(sc, m, chanidx, rssi);
         mbuf_freem(m);
