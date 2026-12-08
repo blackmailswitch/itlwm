@@ -11336,9 +11336,10 @@ iwx_init_hw(struct iwx_softc *sc)
         }
         /* PROBE ONLY: see whether a real country unlocks 6 GHz channels. */
         {
-            static const char *cc[] = { "00", "RO" };
-            static const int src[] = { IWX_MCC_SOURCE_WIFI, IWX_MCC_SOURCE_MCC_API,
-                IWX_MCC_SOURCE_BIOS, IWX_MCC_SOURCE_ME };
+            static const char *cc[] = { "00", "US" };
+            static const int src[] = { IWX_MCC_SOURCE_OLD_FW, IWX_MCC_SOURCE_3G_LTE_HOST,
+                IWX_MCC_SOURCE_3G_LTE_DEVICE, IWX_MCC_SOURCE_DEFAULT,
+                IWX_MCC_SOURCE_UNINITIALIZED };
             for (size_t c = 0; c < nitems(cc); c++)
                 for (size_t k = 0; k < nitems(src); k++) {
                     iwx_mcc_probe_source = src[k];
