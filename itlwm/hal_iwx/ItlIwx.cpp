@@ -11107,7 +11107,9 @@ iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
     mcc_cmd.mcc = htole16(alpha2[0] << 8 | alpha2[1]);
     if (isset(sc->sc_ucode_api, IWX_UCODE_TLV_API_WIFI_MCC_UPDATE) ||
         isset(sc->sc_enabled_capa, IWX_UCODE_TLV_CAPA_LAR_MULTI_MCC))
-        mcc_cmd.source_id = IWX_MCC_SOURCE_GET_CURRENT;
+        /* GET_CURRENT only queries; a real country must come from WIFI. */
+        mcc_cmd.source_id = (alpha2[0] == 'Z' && alpha2[1] == 'Z') ?
+            IWX_MCC_SOURCE_GET_CURRENT : IWX_MCC_SOURCE_WIFI;
     else
         mcc_cmd.source_id = IWX_MCC_SOURCE_OLD_FW;
     
