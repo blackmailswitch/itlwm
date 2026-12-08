@@ -776,6 +776,8 @@ struct iwx_softc {
     int sc_low_latency_xtal;
     
     int sc_uhb_supported;
+    char sc_6ghz_probe_summary[160];   /* debug: 6 GHz regulatory probe */
+    char sc_6ghz_probe_list[256];
 
 #if NBPFILTER > 0
 	caddr_t			sc_drvbpf;

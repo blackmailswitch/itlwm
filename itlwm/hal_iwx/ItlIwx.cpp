@@ -4195,14 +4195,21 @@ uint32_t *channel_profile_v4, int nchan_profile)
                     (f & IWX_NVM_CHANNEL_ACTIVE) ? "" : "p",
                     (f & IWX_NVM_CHANNEL_INDOOR_ONLY) ? "i" : "");
         }
-        XYLog("6GHz probe: %d/%zu channels valid (active %d, indoor-only %d, 80MHz %d, 160MHz %d)\n",
-            nvalid, nitems(iwx_nvm_channels_6ghz), nactive, nindoor, n80, n160);
-        if (nvalid)
-            XYLog("6GHz probe: valid channels (p=passive only, i=indoor only): %s\n", list);
+        snprintf(sc->sc_6ghz_probe_summary, sizeof(sc->sc_6ghz_probe_summary),
+            "%d/%zu channels valid (active %d, indoor-only %d, 80MHz %d, 160MHz %d) lar=%d",
+            nvalid, nitems(iwx_nvm_channels_6ghz), nactive, nindoor, n80, n160,
+            data->lar_enabled);
+        snprintf(sc->sc_6ghz_probe_list, sizeof(sc->sc_6ghz_probe_list), "%s",
+            nvalid ? list : "(none)");
     } else {
-        XYLog("6GHz probe: not available (uhb=%d v4=%d nprofile=%d)\n",
+        snprintf(sc->sc_6ghz_probe_summary, sizeof(sc->sc_6ghz_probe_summary),
+            "not available (uhb=%d v4=%d nprofile=%d)",
             sc->sc_uhb_supported, channel_profile_v4 != NULL, nchan_profile);
+        sc->sc_6ghz_probe_list[0] = '\0';
     }
+    XYLog("6GHz probe: %s\n", sc->sc_6ghz_probe_summary);
+    XYLog("6GHz probe: valid channels (p=passive only, i=indoor only): %s\n",
+        sc->sc_6ghz_probe_list);
 }
 
 int ItlIwx::
@@ -11406,6 +11413,9 @@ iwx_init(struct _ifnet *ifp)
         return 0;
     }
     
+    XYLog("6GHz probe (init): %s\n", sc->sc_6ghz_probe_summary);
+    XYLog("6GHz probe (init): valid channels (p=passive only, i=indoor only): %s\n",
+        sc->sc_6ghz_probe_list);
     ieee80211_begin_scan(ifp);
     
     /*
