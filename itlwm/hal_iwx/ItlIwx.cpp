@@ -8944,6 +8944,8 @@ iwx_umac_scan_v14(struct iwx_softc *sc, int bgscan)
     return err;
 }
 
+static int iwx_mcc_probe_source = -1; /* PROBE ONLY: override MCC_UPDATE source id */
+
 void ItlIwx::
 iwx_mcc_update(struct iwx_softc *sc, struct iwx_mcc_chub_notif *notif)
 {
@@ -8962,7 +8964,39 @@ iwx_mcc_update(struct iwx_softc *sc, struct iwx_mcc_chub_notif *notif)
                "(0x%x)\n", DEVNAME(sc), sc->sc_fw_mcc, le16toh(notif->mcc)));
     }
 
-   /* TODO: Schedule a task to send MCC_UPDATE_CMD? */
+    XYLog("MCC notification: firmware regulatory domain now '%s' (0x%x) source_id=%d\n",
+          sc->sc_fw_mcc, le16toh(notif->mcc), notif->source_id);
+    /* Like Linux: send the MCC the firmware asked for, with its source id. */
+    sc->sc_chub_alpha2[0] = (le16toh(notif->mcc) >> 8) & 0xff;
+    sc->sc_chub_alpha2[1] = le16toh(notif->mcc) & 0xff;
+    sc->sc_chub_alpha2[2] = '\0';
+    sc->sc_chub_source = notif->source_id;
+    ItlIwx *that = container_of(sc, ItlIwx, com);
+    that->iwx_add_task(sc, systq, &sc->mcc_task);
+}
+
+void ItlIwx::
+iwx_mcc_task(void *arg)
+{
+    struct iwx_softc *sc = (struct iwx_softc *)arg;
+    ItlIwx *that = container_of(sc, ItlIwx, com);
+    if (!that->getMainWorkLoop()->inGate()) {
+        that->getMainCommandGate()->runAction(
+            [](OSObject *, void *arg0, void *, void *, void *) -> IOReturn {
+                iwx_mcc_task(arg0);
+                return kIOReturnSuccess;
+            }, arg);
+        return;
+    }
+    if (sc->sc_flags & IWX_FLAG_SHUTDOWN)
+        return;
+    XYLog("MCC task: applying %s from the firmware (source_id=%d)\n",
+          sc->sc_chub_alpha2, sc->sc_chub_source);
+    iwx_mcc_probe_source = sc->sc_chub_source;
+    int err = that->iwx_send_update_mcc_cmd(sc, sc->sc_chub_alpha2);
+    iwx_mcc_probe_source = -1;
+    if (err)
+        XYLog("%s: MCC task failed (error %d)\n", DEVNAME(sc), err);
 }
 
 uint8_t ItlIwx::
@@ -11088,8 +11122,6 @@ iwx_send_soc_conf(struct iwx_softc *sc)
    return err;
 }
 
-static int iwx_mcc_probe_source = -1; /* PROBE ONLY */
-
 int ItlIwx::
 iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
 {
@@ -11747,6 +11779,7 @@ iwx_stop(struct _ifnet *ifp)
     iwx_del_task(sc, sc->sc_nswq, &sc->newstate_task);
     iwx_del_task(sc, systq, &sc->ba_task);
     iwx_del_task(sc, systq, &sc->mac_ctxt_task);
+    iwx_del_task(sc, systq, &sc->mcc_task);
     iwx_del_task(sc, systq, &sc->chan_ctxt_task);
     KASSERT(sc->task_refs.refs >= 1, "sc->task_refs.refs >= 1");
     //    refcnt_finalize(&sc->task_refs, "iwxstop");
@@ -14567,6 +14600,7 @@ iwx_attach(struct iwx_softc *sc, struct pci_attach_args *pa)
     task_set(&sc->newstate_task, iwx_newstate_task, sc, "iwx_newstate_task");
     task_set(&sc->ba_task, iwx_ba_task, sc, "iwx_ba_task");
     task_set(&sc->mac_ctxt_task, iwx_mac_ctxt_task, sc, "iwx_mac_ctxt_task");
+    task_set(&sc->mcc_task, iwx_mcc_task, sc, "iwx_mcc_task");
     task_set(&sc->chan_ctxt_task, iwx_chan_ctxt_task, sc, "iwx_chan_ctxt_task");
     
     ic->ic_node_alloc = iwx_node_alloc;
