@@ -11088,6 +11088,8 @@ iwx_send_soc_conf(struct iwx_softc *sc)
    return err;
 }
 
+static int iwx_mcc_probe_source = -1; /* PROBE ONLY */
+
 int ItlIwx::
 iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
 {
@@ -11109,7 +11111,8 @@ iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
         isset(sc->sc_enabled_capa, IWX_UCODE_TLV_CAPA_LAR_MULTI_MCC))
         /* GET_CURRENT only queries; a real country must come from WIFI. */
         mcc_cmd.source_id = (alpha2[0] == 'Z' && alpha2[1] == 'Z') ?
-            IWX_MCC_SOURCE_GET_CURRENT : IWX_MCC_SOURCE_WIFI;
+            IWX_MCC_SOURCE_GET_CURRENT :
+            (iwx_mcc_probe_source >= 0 ? iwx_mcc_probe_source : IWX_MCC_SOURCE_WIFI);
     else
         mcc_cmd.source_id = IWX_MCC_SOURCE_OLD_FW;
     
@@ -11297,8 +11300,21 @@ iwx_init_hw(struct iwx_softc *sc)
             goto err;
         }
         /* PROBE ONLY: see whether a real country unlocks 6 GHz channels. */
-        if (iwx_send_update_mcc_cmd(sc, "RO"))
-            XYLog("%s: probe MCC RO failed\n", DEVNAME(sc));
+        {
+            static const char *cc[] = { "RO", "US", "DE", "00" };
+            static const int src[] = { IWX_MCC_SOURCE_WIFI, IWX_MCC_SOURCE_MCC_API,
+                IWX_MCC_SOURCE_BIOS, IWX_MCC_SOURCE_ME };
+            for (size_t c = 0; c < nitems(cc); c++)
+                for (size_t k = 0; k < nitems(src); k++) {
+                    iwx_mcc_probe_source = src[k];
+                    XYLog("MCC probe: try %s source=%d\n", cc[c], src[k]);
+                    if (iwx_send_update_mcc_cmd(sc, cc[c]))
+                        XYLog("%s: probe MCC %s failed\n", DEVNAME(sc), cc[c]);
+                }
+            iwx_mcc_probe_source = -1;
+            /* leave the firmware on a sane profile */
+            iwx_send_update_mcc_cmd(sc, "ZZ");
+        }
     }
     
     err = iwx_config_umac_scan(sc);
