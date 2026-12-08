@@ -11116,6 +11116,9 @@ iwx_send_update_mcc_cmd(struct iwx_softc *sc, const char *alpha2)
     else
         mcc_cmd.source_id = IWX_MCC_SOURCE_OLD_FW;
     
+    XYLog("MCC cmd: fw cmd version=%d (we send LAR_UPDATE_MCC_CMD_API_S_VER_2, %zu bytes) source_id=%d mcc=%c%c\n",
+          iwx_lookup_cmd_ver(sc, 0, IWX_MCC_UPDATE_CMD), sizeof(mcc_cmd),
+          mcc_cmd.source_id, alpha2[0], alpha2[1]);
     hcmd.len[0] = sizeof(struct iwx_mcc_update_cmd);
     hcmd.resp_pkt_len = IWX_CMD_RESP_MAX;
     
@@ -11301,7 +11304,7 @@ iwx_init_hw(struct iwx_softc *sc)
         }
         /* PROBE ONLY: see whether a real country unlocks 6 GHz channels. */
         {
-            static const char *cc[] = { "RO", "US", "DE", "00" };
+            static const char *cc[] = { "00", "RO" };
             static const int src[] = { IWX_MCC_SOURCE_WIFI, IWX_MCC_SOURCE_MCC_API,
                 IWX_MCC_SOURCE_BIOS, IWX_MCC_SOURCE_ME };
             for (size_t c = 0; c < nitems(cc); c++)
