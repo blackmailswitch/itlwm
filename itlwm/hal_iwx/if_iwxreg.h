@@ -3374,6 +3374,10 @@ struct iwx_time_quota_cmd {
 /* Supported bands */
 #define IWX_PHY_BAND_5  (0)
 #define IWX_PHY_BAND_24 (1)
+#define IWX_PHY_BAND_6  (2)
+/* band of a received frame, in desc->mac_phy_idx (IWX_UCODE_TLV_API_BAND_IN_RX_DATA) */
+#define IWX_RX_MPDU_BAND_MASK    0xC0
+#define IWX_RX_MPDU_BAND_POS     6
 
 /* Supported channel width, vary if there is VHT support */
 #define IWX_PHY_VHT_CHANNEL_MODE20    (0x0)

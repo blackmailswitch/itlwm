@@ -781,6 +781,9 @@ struct iwx_softc {
     int sc_uhb_supported;
     char sc_6ghz_probe_summary[160];   /* debug: 6 GHz regulatory probe */
     char sc_6ghz_probe_list[256];
+    uint8_t sc_6ghz_psc[16];   /* valid 6 GHz PSC channel numbers (passive scan list) */
+    int sc_n_6ghz_psc;
+    int sc_6ghz_rx_logged;     /* WIP sniffing: frames logged since interface init */
 
 #if NBPFILTER > 0
 	caddr_t			sc_drvbpf;

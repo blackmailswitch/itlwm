@@ -4178,6 +4178,8 @@ uint32_t *channel_profile_v4, int nchan_profile)
         size_t o = 0, i;
         int nvalid = 0, nactive = 0, nindoor = 0, n80 = 0, n160 = 0;
 
+        sc->sc_n_6ghz_psc = 0;
+
         XYLog("6GHz probe: sku_cap_band_52GHz=%d lar_enabled=%d\n",
             data->sku_cap_band_52GHz_enable, data->lar_enabled);
         for (i = 0; i < nitems(iwx_nvm_channels_6ghz); i++) {
@@ -4185,6 +4187,9 @@ uint32_t *channel_profile_v4, int nchan_profile)
             if (!(f & IWX_NVM_CHANNEL_VALID))
                 continue;
             nvalid++;
+            if ((iwx_nvm_channels_6ghz[i] % 16) == 5 &&
+                sc->sc_n_6ghz_psc < (int)nitems(sc->sc_6ghz_psc))
+                sc->sc_6ghz_psc[sc->sc_n_6ghz_psc++] = iwx_nvm_channels_6ghz[i];
             if (f & IWX_NVM_CHANNEL_ACTIVE) nactive++;
             if (f & IWX_NVM_CHANNEL_INDOOR_ONLY) nindoor++;
             if (f & IWX_NVM_CHANNEL_80MHZ) n80++;
@@ -6148,6 +6153,50 @@ drop:
     return 1;
 }
 
+/* WIP 6 GHz: log beacons / probe responses received on 6 GHz (first 64 per init). */
+static void
+iwx_sniff_6ghz(struct iwx_softc *sc, mbuf_t m, int chan, int rssi)
+{
+    struct ieee80211_frame *wh = mtod(m, struct ieee80211_frame *);
+    size_t len = mbuf_len(m);
+    const uint8_t *p, *end, *ssid = NULL;
+    uint8_t st, ssid_len = 0;
+    int primary = -1;
+
+    if (sc->sc_6ghz_rx_logged >= 64 || len < sizeof(*wh) + 12)
+        return;
+    if ((wh->i_fc[0] & IEEE80211_FC0_TYPE_MASK) != IEEE80211_FC0_TYPE_MGT)
+        return;
+    st = wh->i_fc[0] & IEEE80211_FC0_SUBTYPE_MASK;
+    if (st != IEEE80211_FC0_SUBTYPE_BEACON &&
+        st != IEEE80211_FC0_SUBTYPE_PROBE_RESP)
+        return;
+    p = (const uint8_t *)wh + sizeof(*wh) + 12;
+    end = (const uint8_t *)wh + len;
+    while (p + 2 <= end && p + 2 + p[1] <= end) {
+        if (p[0] == 0) {
+            ssid = p + 2;
+            ssid_len = p[1];
+        } else if (p[0] == 255 && p[1] >= 1 && p[2] == 36 && p[1] >= 7) {
+            /* HE Operation: params(3) bss-color(1) mcs(2), then optional fields */
+            uint32_t params = p[3] | (p[4] << 8) | (p[5] << 16);
+            const uint8_t *q = p + 3 + 6;
+            if (params & (1 << 14)) q += 3;     /* VHT operation info */
+            if (params & (1 << 15)) q += 1;     /* co-hosted BSS */
+            if ((params & (1 << 17)) && q + 5 <= p + 2 + p[1])
+                primary = q[0];                 /* 6 GHz operation info */
+        }
+        p += 2 + p[1];
+    }
+    sc->sc_6ghz_rx_logged++;
+    XYLog("6GHz rx: %s ch(rx)=%d primary(he-op)=%d rssi=%d bssid=%02x:%02x:%02x:%02x:%02x:%02x ssid='%.*s'\n",
+          st == IEEE80211_FC0_SUBTYPE_BEACON ? "beacon" : "probe-resp",
+          chan, primary, rssi,
+          wh->i_addr3[0], wh->i_addr3[1], wh->i_addr3[2],
+          wh->i_addr3[3], wh->i_addr3[4], wh->i_addr3[5],
+          ssid ? ssid_len : 0, ssid ? (const char *)ssid : "");
+}
+
 void ItlIwx::
 iwx_rx_mpdu_mq(struct iwx_softc *sc, mbuf_t m, void *pktdata,
                size_t maxlen, struct mbuf_list *ml)
@@ -6299,6 +6348,16 @@ iwx_rx_mpdu_mq(struct iwx_softc *sc, mbuf_t m, void *pktdata,
         rxi.rxi_tstamp = (uint32_t)le64toh(desc->v1.tsf_on_air_rise);
     }
     rxi.rxi_chan = chanidx;
+    
+    /* WIP 6 GHz: net80211 can't represent these channels yet, so log and drop. */
+    if (sc->sc_device_family >= IWX_DEVICE_FAMILY_AX210 &&
+        isset(sc->sc_ucode_api, IWX_UCODE_TLV_API_BAND_IN_RX_DATA) &&
+        ((desc->v3.mac_phy_idx & IWX_RX_MPDU_BAND_MASK) >> IWX_RX_MPDU_BAND_POS) ==
+        IWX_PHY_BAND_6) {
+        iwx_sniff_6ghz(sc, m, chanidx, rssi);
+        mbuf_freem(m);
+        return;
+    }
     
     if (iwx_rx_reorder(sc, m, chanidx, desc,
                        (phy_info & IWX_RX_MPDU_PHY_SHORT_PREAMBLE),
@@ -8149,6 +8208,24 @@ iwx_umac_scan_fill_channels(struct iwx_softc *sc,
             chan->flags = htole32(1 << 0); /* select SSID 0 */
         chan++;
         nchan++;
+    }
+    /*
+     * WIP 6 GHz: passive scan of the Preferred Scanning Channels. The
+     * frames are only logged by iwx_sniff_6ghz(); net80211 can't hold
+     * 6 GHz channels yet.
+     */
+    if (!bgscan && !join_chan &&
+        isset(sc->sc_ucode_api, IWX_UCODE_TLV_API_SCAN_EXT_CHAN_VER)) {
+        for (int k = 0; k < sc->sc_n_6ghz_psc &&
+             nchan < sc->sc_capa_n_scan_channels; k++) {
+            chan->flags = 0;
+            chan->v2.channel_num = sc->sc_6ghz_psc[k];
+            chan->v2.band = IWX_PHY_BAND_6;
+            chan->v2.iter_count = 1;
+            chan->v2.iter_interval = 0;
+            chan++;
+            nchan++;
+        }
     }
     if (!bgscan)
         ic->ic_join_chan_scanned = join_chan;
@@ -11478,6 +11555,7 @@ iwx_init(struct _ifnet *ifp)
     XYLog("6GHz probe (init): %s\n", sc->sc_6ghz_probe_summary);
     XYLog("6GHz probe (init): valid channels (p=passive only, i=indoor only): %s\n",
         sc->sc_6ghz_probe_list);
+    sc->sc_6ghz_rx_logged = 0;
     ieee80211_begin_scan(ifp);
     
     /*
