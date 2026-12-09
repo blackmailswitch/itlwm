@@ -7,7 +7,7 @@
 //
 
 #ifdef AIRPORT_WCL
-#include "Wifi6GHz.hpp"
+#include "../Wifi6GHz.hpp"
 #include "../AirportItlwmV2.hpp"
 #include "../AirportItlwmSkywalkInterface.hpp"
 #include <kern/thread_call.h>
