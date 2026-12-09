@@ -5,6 +5,7 @@
 //  Created by qcwap on 2023/6/27.
 //  Copyright © 2023 钟先耀. All rights reserved.
 //
+#include "Wifi6GHz.hpp"
 #include "AirportItlwmV2.hpp"
 #include "AirportItlwmSkywalkInterface.hpp"
 #include <sys/CTimeout.hpp>
@@ -35,6 +36,8 @@ const char* hexdump(uint8_t *buf, size_t len) {
 static int ieeeChanFlag2appleScanFlagVentura(int flags)
 {
     int ret = 0;
+    if (flags & IEEE80211_CHAN_6GHZ)
+        ret |= itlwm6GHz().flag;
     if (flags & IEEE80211_CHAN_2GHZ)
         ret |= APPLE80211_C_FLAG_2GHZ;
     if (flags & IEEE80211_CHAN_5GHZ)
@@ -851,8 +854,8 @@ getSUPPORTED_CHANNELS(struct apple80211_sup_channel_data *ad)
     ad->num_channels = 0;
     struct ieee80211com *ic = fHalService->get80211Controller();
     for (int i = 0; i < IEEE80211_CHAN_MAX; i++) {
-        if (ic->ic_channels[i].ic_freq != 0 && !IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i])) {
-            ad->supported_channels[ad->num_channels].channel = ieee80211_chan2ieee(ic, &ic->ic_channels[i]);
+        if (ic->ic_channels[i].ic_freq != 0 && !itlwm6GHzHidden(&ic->ic_channels[i])) {
+            ad->supported_channels[ad->num_channels].channel = itlwm6GHzChanNum(ic, &ic->ic_channels[i]);
             ad->supported_channels[ad->num_channels].flags = ieeeChanFlag2appleScanFlagVentura(ic->ic_channels[i].ic_flags);
             ad->num_channels++;
         }
@@ -1003,7 +1006,7 @@ static int convertNodeToScanResult(ItlHalService *fHalService, struct ieee80211_
     result->asr_age = (uint32_t)(airport_up_time() - fNextNodeToSend->ni_age_ts);
     result->asr_cap = fNextNodeToSend->ni_capinfo;
     result->asr_channel.version = APPLE80211_VERSION;
-    result->asr_channel.channel = ieee80211_chan2ieee(fHalService->get80211Controller(), fNextNodeToSend->ni_chan);
+    result->asr_channel.channel = itlwm6GHzChanNum(fHalService->get80211Controller(), fNextNodeToSend->ni_chan);
     result->asr_channel.flags = ieeeChanFlag2appleScanFlagVentura(fNextNodeToSend->ni_chan->ic_flags);
     result->asr_noise = -fHalService->getDriverInfo()->getBSSNoise();
     result->asr_rssi = -(0 - IWM_MIN_DBM - fNextNodeToSend->ni_rssi);
@@ -1047,8 +1050,7 @@ getSCAN_RESULT(struct apple80211_scan_result *sr)
         }
     }
     /* 6 GHz BSSs are not reported to macOS yet. */
-    while (fNextNodeToSend != NULL && fNextNodeToSend->ni_chan != IEEE80211_CHAN_ANYC &&
-           IEEE80211_IS_CHAN_6GHZ(fNextNodeToSend->ni_chan))
+    while (fNextNodeToSend != NULL && itlwm6GHzHidden(fNextNodeToSend->ni_chan))
         fNextNodeToSend = RB_NEXT(ieee80211_tree, &fHalService->get80211Controller()->ic_tree, fNextNodeToSend);
     if (fNextNodeToSend == NULL) {
         fScanResultWrapping = false;

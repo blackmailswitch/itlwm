@@ -6,6 +6,7 @@
 //  Copyright © 2020 钟先耀. All rights reserved.
 //
 
+#include "Wifi6GHz.hpp"
 #include "AirportItlwm.hpp"
 #include <sys/_netstat.h>
 
@@ -316,6 +317,8 @@ setCIPHER_KEY(OSObject *object, struct apple80211_key *key)
 static int ieeeChanFlag2appleScanFlagVentura(int flags)
 {
     int ret = 0;
+    if (flags & IEEE80211_CHAN_6GHZ)
+        ret |= itlwm6GHz().flag;
     if (flags & IEEE80211_CHAN_2GHZ)
         ret |= APPLE80211_C_FLAG_2GHZ;
     if (flags & IEEE80211_CHAN_5GHZ)
@@ -1123,8 +1126,8 @@ getSUPPORTED_CHANNELS(OSObject *object, struct apple80211_sup_channel_data *ad)
     ad->num_channels = 0;
     struct ieee80211com *ic = fHalService->get80211Controller();
     for (int i = 0; i < IEEE80211_CHAN_MAX; i++) {
-        if (ic->ic_channels[i].ic_freq != 0 && !IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i])) {
-            ad->supported_channels[ad->num_channels].channel = ieee80211_chan2ieee(ic, &ic->ic_channels[i]);
+        if (ic->ic_channels[i].ic_freq != 0 && !itlwm6GHzHidden(&ic->ic_channels[i])) {
+            ad->supported_channels[ad->num_channels].channel = itlwm6GHzChanNum(ic, &ic->ic_channels[i]);
 #if __IO80211_TARGET < __MAC_13_0
             ad->supported_channels[ad->num_channels].flags = ieeeChanFlag2apple(ic->ic_channels[i].ic_flags, -1);
 #else
@@ -1416,8 +1419,7 @@ getSCAN_RESULT(OSObject *object, struct apple80211_scan_result **sr)
         }
     }
     /* 6 GHz BSSs are not reported to macOS yet. */
-    while (fNextNodeToSend != NULL && fNextNodeToSend->ni_chan != IEEE80211_CHAN_ANYC &&
-           IEEE80211_IS_CHAN_6GHZ(fNextNodeToSend->ni_chan))
+    while (fNextNodeToSend != NULL && itlwm6GHzHidden(fNextNodeToSend->ni_chan))
         fNextNodeToSend = RB_NEXT(ieee80211_tree, &ic->ic_tree, fNextNodeToSend);
     if (fNextNodeToSend == NULL) {
         fScanResultWrapping = false;
@@ -1447,7 +1449,7 @@ getSCAN_RESULT(OSObject *object, struct apple80211_scan_result **sr)
     result->asr_age = (uint32_t)(airport_up_time() - fNextNodeToSend->ni_age_ts);
     result->asr_cap = fNextNodeToSend->ni_capinfo;
     result->asr_channel.version = APPLE80211_VERSION;
-    result->asr_channel.channel = ieee80211_chan2ieee(ic, fNextNodeToSend->ni_chan);
+    result->asr_channel.channel = itlwm6GHzChanNum(ic, fNextNodeToSend->ni_chan);
 #if __IO80211_TARGET < __MAC_13_0
     result->asr_channel.flags = ieeeChanFlag2apple(fNextNodeToSend->ni_chan->ic_flags, -1);
 #else

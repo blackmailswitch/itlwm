@@ -7,6 +7,7 @@
 //
 
 #ifdef AIRPORT_WCL
+#include "Wifi6GHz.hpp"
 #include "../AirportItlwmV2.hpp"
 #include "../AirportItlwmSkywalkInterface.hpp"
 #include <kern/thread_call.h>
@@ -387,10 +388,11 @@ void AirportItlwmSkywalkInterface::publishWCLBeacon(const ieee80211_node *node, 
     if (!node->ni_chan || node->ni_chan == IEEE80211_CHAN_ANYC)
         return;
     /* 6 GHz BSSs are not reported to macOS yet. */
-    if (IEEE80211_IS_CHAN_6GHZ(node->ni_chan))
+    if (itlwm6GHzHidden(node->ni_chan))
         return;
-    unsigned channel = ieee80211_chan2ieee(ic, node->ni_chan);
-    if (!channel || channel > 196)
+    const bool sixGHz = IEEE80211_IS_CHAN_6GHZ(node->ni_chan);
+    unsigned channel = itlwm6GHzChanNum(ic, node->ni_chan);
+    if (!channel || channel > (sixGHz ? 233 : 196))
         return;
     size_t size = sizeof(AirportWCL::BeaconMetadata) + length;
     auto metadata = static_cast<AirportWCL::BeaconMetadata *>(IOMalloc(size));
@@ -398,7 +400,7 @@ void AirportItlwmSkywalkInterface::publishWCLBeacon(const ieee80211_node *node, 
         return;
     *metadata = {};
     metadata->ieLength = uint32_t(length);
-    metadata->channelSpec = uint16_t(channel | (IEEE80211_IS_CHAN_5GHZ(node->ni_chan) ? 0xd000 : 0x1000));
+    metadata->channelSpec = uint16_t(channel | (sixGHz ? itlwm6GHz().spec : IEEE80211_IS_CHAN_5GHZ(node->ni_chan) ? 0xd000 : 0x1000));
     metadata->channel = channel;
     metadata->ssidLength = node->ni_esslen;
     memcpy(metadata->ssid, node->ni_essid, node->ni_esslen);
@@ -1046,7 +1048,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_VALID_CHANNEL_COUNT(unsigned long 
     *count = 0;
     ieee80211com *ic = fHalService->get80211Controller();
     for (unsigned i = 1; i < IEEE80211_CHAN_MAX; ++i)
-        if (isset(ic->ic_chan_active, i) && !IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i]))
+        if (isset(ic->ic_chan_active, i) && !itlwm6GHzHidden(&ic->ic_channels[i]))
             ++*count;
     return kIOReturnSuccess;
 }
@@ -1166,17 +1168,20 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInf
     bzero(info, sizeof(*info));
     ieee80211com *ic = fHalService->get80211Controller();
     for (unsigned i = 1; i < IEEE80211_CHAN_MAX && info->count < 400; ++i) {
-        if (!isset(ic->ic_chan_active, i) || IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i]))
+        if (!isset(ic->ic_chan_active, i) || itlwm6GHzHidden(&ic->ic_channels[i]))
             continue;
         const ieee80211_channel *channel = &ic->ic_channels[i];
         auto &entry = info->channels[info->count++];
-        entry.channel = i;
-        entry.channelSpec = uint16_t(i | (IEEE80211_IS_CHAN_5GHZ(channel) ? 0xd000 : 0x1000));
+        const bool six = IEEE80211_IS_CHAN_6GHZ(channel);
+        const unsigned num = itlwm6GHzChanNum(ic, channel);
+        entry.channel = num;
+        entry.channelSpec = uint16_t(num | (six ? itlwm6GHz().spec : IEEE80211_IS_CHAN_5GHZ(channel) ? 0xd000 : 0x1000));
         if (channel->ic_flags & IEEE80211_CHAN_DFS)
             entry.flags |= 2;
         if (channel->ic_flags & IEEE80211_CHAN_PASSIVE)
             entry.flags |= 4;
     }
+    info->supports6GHz = itlwm6GHz().enabled ? 1 : 0;
     apple80211_country_code_data country = {};
     if (instance->getCOUNTRY_CODE(static_cast<OSObject *>(this), &country) == kIOReturnSuccess)
         memcpy(info->country, country.cc, 3);
@@ -1200,13 +1205,14 @@ IOReturn AirportItlwmSkywalkInterface::copyWCLChannels(void *data)
     for (unsigned i = 1; i <= IEEE80211_CHAN_MAX; ++i) {
         const ieee80211_channel *channel = &ic->ic_channels[i];
         if (!isset(ic->ic_chan_active, i) || !channel->ic_freq ||
-            IEEE80211_IS_CHAN_6GHZ(channel))
+            itlwm6GHzHidden(channel))
             continue;
-        AirportWCL::appendChannel(*info, i, IEEE80211_IS_CHAN_5GHZ(channel),
+        AirportWCL::appendChannel(*info, itlwm6GHzChanNum(ic, channel), IEEE80211_IS_CHAN_5GHZ(channel),
             channel->ic_flags & IEEE80211_CHAN_DFS,
             channel->ic_flags & IEEE80211_CHAN_PASSIVE,
             IEEE80211_IS_CHAN_HT40(channel) || IEEE80211_IS_CHAN_VHT40(channel),
-            IEEE80211_IS_CHAN_VHT80(channel));
+            IEEE80211_IS_CHAN_VHT80(channel),
+            IEEE80211_IS_CHAN_6GHZ(channel) ? uint16_t(itlwm6GHz().spec) : uint16_t(0));
     }
     apple80211_country_code_data country = {};
     if (instance->getCOUNTRY_CODE(static_cast<OSObject *>(this), &country) == kIOReturnSuccess)

@@ -243,12 +243,13 @@ static_assert(offsetof(NativeChannelInfo, firmwareChannelSpec) == 0xc90, "CHANNE
 static_assert(offsetof(NativeChannelInfo, channelBitmap) == 0x12d0, "CHANNELS_INFO bitmap");
 
 inline bool appendChannel(NativeChannelInfo &info, unsigned channel, bool fiveGHz,
-                          bool dfs, bool passive, bool supports40MHz, bool supports80MHz)
+                          bool dfs, bool passive, bool supports40MHz, bool supports80MHz,
+                          uint16_t specOverride = 0)
 {
     if (!channel || channel > 255 || info.count >= 400)
         return false;
     unsigned index = info.count++;
-    uint16_t spec = uint16_t(channel | (fiveGHz ? 0xd000 : 0x1000));
+    uint16_t spec = specOverride ? uint16_t(channel | specOverride) : uint16_t(channel | (fiveGHz ? 0xd000 : 0x1000));
     info.channelSpec[index] = spec;
     info.firmwareChannelSpec[index] = spec;
     info.channel[index] = channel;
