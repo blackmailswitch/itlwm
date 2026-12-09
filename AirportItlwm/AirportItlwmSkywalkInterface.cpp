@@ -851,7 +851,7 @@ getSUPPORTED_CHANNELS(struct apple80211_sup_channel_data *ad)
     ad->num_channels = 0;
     struct ieee80211com *ic = fHalService->get80211Controller();
     for (int i = 0; i < IEEE80211_CHAN_MAX; i++) {
-        if (ic->ic_channels[i].ic_freq != 0) {
+        if (ic->ic_channels[i].ic_freq != 0 && !IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i])) {
             ad->supported_channels[ad->num_channels].channel = ieee80211_chan2ieee(ic, &ic->ic_channels[i]);
             ad->supported_channels[ad->num_channels].flags = ieeeChanFlag2appleScanFlagVentura(ic->ic_channels[i].ic_flags);
             ad->num_channels++;
@@ -1045,6 +1045,14 @@ getSCAN_RESULT(struct apple80211_scan_result *sr)
                 return 5;
             }
         }
+    }
+    /* 6 GHz BSSs are not reported to macOS yet. */
+    while (fNextNodeToSend != NULL && fNextNodeToSend->ni_chan != IEEE80211_CHAN_ANYC &&
+           IEEE80211_IS_CHAN_6GHZ(fNextNodeToSend->ni_chan))
+        fNextNodeToSend = RB_NEXT(ieee80211_tree, &fHalService->get80211Controller()->ic_tree, fNextNodeToSend);
+    if (fNextNodeToSend == NULL) {
+        fScanResultWrapping = false;
+        return 5;
     }
 //    XYLog("%s ni_bssid=%s ni_essid=%s channel=%d flags=%d asr_cap=%d asr_nrates=%d asr_ssid_len=%d asr_ie_len=%d asr_rssi=%d\n", __FUNCTION__, ether_sprintf(fNextNodeToSend->ni_bssid), fNextNodeToSend->ni_essid, ieee80211_chan2ieee(ic, fNextNodeToSend->ni_chan), ieeeChanFlag2apple(fNextNodeToSend->ni_chan->ic_flags, -1), fNextNodeToSend->ni_capinfo, fNextNodeToSend->ni_rates.rs_nrates, fNextNodeToSend->ni_esslen, fNextNodeToSend->ni_rsnie_tlv == NULL ? 0 : fNextNodeToSend->ni_rsnie_tlv_len, fNextNodeToSend->ni_rssi);
     convertNodeToScanResult(fHalService, fNextNodeToSend, sr);

@@ -296,6 +296,7 @@ struct ieee80211_channel {
 #define IEEE80211_CHAN_PASSIVE	0x0200	/* Only passive scan allowed */
 #define IEEE80211_CHAN_DYN	0x0400	/* Dynamic CCK-OFDM channel */
 #define IEEE80211_CHAN_XR	0x1000	/* Extended range OFDM channel */
+#define IEEE80211_CHAN_6GHZ	0x2000	/* 6 GHz spectrum channel (see IEEE80211_6GHZ_IDX) */
 
 #define IEEE80211_CHAN_HT20    0x00010000 /* HT 20 channel */
 #define IEEE80211_CHAN_HT40U    0x00020000 /* HT 40 channel w/ ext above */
@@ -320,8 +321,21 @@ struct ieee80211_channel {
                 | IEEE80211_CHAN_VHT80 | IEEE80211_CHAN_VHT80_80 \
                 | IEEE80211_CHAN_VHT160)
 
+/*
+ * 6 GHz channel numbers (1, 5, ..., 233) collide with 2.4/5 GHz ones, and
+ * ic_channels[] is indexed by channel number. Keep that indexing, and put
+ * the 59 possible 6 GHz channels into the unused indexes 182..240:
+ * the index of 6 GHz channel n is 182 + (n - 1) / 4.
+ * ieee80211_chan2ieee() returns the index; ieee80211_chan2hw() the number
+ * that goes on the air.
+ */
+#define IEEE80211_6GHZ_CHAN_BASE	182
+#define IEEE80211_6GHZ_IDX(_n)		(IEEE80211_6GHZ_CHAN_BASE + (((_n) - 1) / 4))
+#define IEEE80211_6GHZ_HWCHAN(_idx)	((((_idx) - IEEE80211_6GHZ_CHAN_BASE) * 4) + 1)
+#define IEEE80211_6GHZ_VALID_CHAN(_n)	((_n) >= 1 && (_n) <= 233 && (((_n) - 1) % 4) == 0)
+
 #define IEEE80211_CHAN_ALL  \
-    (IEEE80211_CHAN_2GHZ | IEEE80211_CHAN_5GHZ | \
+    (IEEE80211_CHAN_2GHZ | IEEE80211_CHAN_5GHZ | IEEE80211_CHAN_6GHZ | \
     IEEE80211_CHAN_CCK | IEEE80211_CHAN_OFDM | IEEE80211_CHAN_PASSIVE | IEEE80211_CHAN_DYN | IEEE80211_CHAN_XR | \
     IEEE80211_CHAN_HT | IEEE80211_CHAN_VHT)
 
@@ -354,6 +368,8 @@ struct ieee80211_channel {
 	(((_c)->ic_flags & IEEE80211_CHAN_2GHZ) != 0)
 #define	IEEE80211_IS_CHAN_5GHZ(_c) \
 	(((_c)->ic_flags & IEEE80211_CHAN_5GHZ) != 0)
+#define	IEEE80211_IS_CHAN_6GHZ(_c) \
+	(((_c)->ic_flags & IEEE80211_CHAN_6GHZ) != 0)
 #define	IEEE80211_IS_CHAN_OFDM(_c) \
 	(((_c)->ic_flags & IEEE80211_CHAN_OFDM) != 0)
 #define	IEEE80211_IS_CHAN_CCK(_c) \
@@ -758,6 +774,8 @@ u_int	ieee80211_mhz2ieee(u_int, u_int);
 u_int	ieee80211_chan2ieee(struct ieee80211com *,
 		const struct ieee80211_channel *);
 u_int	ieee80211_ieee2mhz(u_int, u_int);
+u_int	ieee80211_chan2hw(struct ieee80211com *,
+	    const struct ieee80211_channel *);
 int	ieee80211_min_basic_rate(struct ieee80211com *);
 int	ieee80211_max_basic_rate(struct ieee80211com *);
 int	ieee80211_setmode(struct ieee80211com *, enum ieee80211_phymode);

@@ -1060,6 +1060,9 @@ ieee80211_match_bss(struct ieee80211com *ic, struct ieee80211_node *ni,
         return IEEE80211_NODE_ASSOCFAIL_ESSID;
 #endif
     fail = 0;
+    /* 6 GHz BSSs are only listed for now; associating needs more work. */
+    if (ni->ni_chan != IEEE80211_CHAN_ANYC && IEEE80211_IS_CHAN_6GHZ(ni->ni_chan))
+        fail |= IEEE80211_NODE_ASSOCFAIL_CHAN;
     if ((ic->ic_flags & IEEE80211_F_BGSCAN) == 0 &&
         isclr(ic->ic_chan_active, ieee80211_chan2ieee(ic, ni->ni_chan)))
         fail |= IEEE80211_NODE_ASSOCFAIL_CHAN;

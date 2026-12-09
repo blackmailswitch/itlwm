@@ -286,7 +286,7 @@ getCHANNELS_INFO(OSObject *object, struct apple80211_channels_info *data)
     data->version = APPLE80211_VERSION;
     for (int i = 0; i < IEEE80211_CHAN_MAX; i++) {
         struct ieee80211_channel *channel = &ic->ic_channels[i];
-        if (channel->ic_freq != 0) {
+        if (channel->ic_freq != 0 && !IEEE80211_IS_CHAN_6GHZ(channel)) {
             int chanNum = ieee80211_chan2ieee(ic, channel);
             data->chan_num[data->num_chan_specs] = chanNum;
             data->support_80Mhz[data->num_chan_specs] = IEEE80211_IS_CHAN_VHT80(channel);

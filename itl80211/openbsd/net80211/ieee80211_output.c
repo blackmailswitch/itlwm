@@ -803,7 +803,7 @@ ieee80211_add_ds_params(u_int8_t *frm, struct ieee80211com *ic,
 {
 	*frm++ = IEEE80211_ELEMID_DSPARMS;
     *frm++ = 1;
-    *frm++ = ieee80211_chan2ieee(ic, ni->ni_chan);
+    *frm++ = ieee80211_chan2hw(ic, ni->ni_chan);
     return frm;
 }
 
@@ -1307,7 +1307,7 @@ ieee80211_add_htop(u_int8_t *frm, struct ieee80211com *ic)
 {
 	*frm++ = IEEE80211_ELEMID_HTOP;
     *frm++ = 22;
-    *frm++ = ieee80211_chan2ieee(ic, ic->ic_bss->ni_chan);
+    *frm++ = ieee80211_chan2hw(ic, ic->ic_bss->ni_chan);
     *frm++ = ic->ic_bss->ni_htop0;
     LE_WRITE_2(frm, ic->ic_bss->ni_htop1); frm += 2;
     LE_WRITE_2(frm, ic->ic_bss->ni_htop2); frm += 2;

@@ -1906,7 +1906,18 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, mbuf_t m,
         }
         frm += 2 + frm[1];
     }
-    /* supported rates element is mandatory */
+    /*
+     * Supported rates element is mandatory. Beacons on 6 GHz may omit it
+     * (HE-only BSS), so assume the mandatory OFDM rates there.
+     */
+    if (rates == NULL && chan <= IEEE80211_CHAN_MAX &&
+        IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[chan])) {
+        static const u_int8_t rates_6ghz[2 + 8] = {
+            IEEE80211_ELEMID_RATES, 8,
+            0x8c, 0x12, 0x98, 0x24, 0xb0, 0x48, 0x60, 0x6c
+        };
+        rates = rates_6ghz;
+    }
     if (rates == NULL || rates[1] > IEEE80211_RATE_MAXSIZE) {
         DPRINTF(("invalid supported rates element\n"));
         return;
@@ -1981,6 +1992,11 @@ ieee80211_recv_probe_resp(struct ieee80211com *ic, mbuf_t m,
         is_new = 0;
     
     ni->ni_chan = &ic->ic_channels[chan];
+    if (is_new && IEEE80211_IS_CHAN_6GHZ(ni->ni_chan))
+        XYLog("6GHz node: %s ch=%u (idx %u) freq=%u ssid='%.*s'\n",
+              ether_sprintf((u_int8_t *)wh->i_addr2),
+              ieee80211_chan2hw(ic, ni->ni_chan), chan, ni->ni_chan->ic_freq,
+              ssid[1], (const char *)ssid + 2);
     
     if (htcaps)
         ieee80211_setup_htcaps(ni, htcaps + 2, htcaps[1]);

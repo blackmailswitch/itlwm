@@ -386,6 +386,9 @@ void AirportItlwmSkywalkInterface::publishWCLBeacon(const ieee80211_node *node, 
     ieee80211com *ic = fHalService->get80211Controller();
     if (!node->ni_chan || node->ni_chan == IEEE80211_CHAN_ANYC)
         return;
+    /* 6 GHz BSSs are not reported to macOS yet. */
+    if (IEEE80211_IS_CHAN_6GHZ(node->ni_chan))
+        return;
     unsigned channel = ieee80211_chan2ieee(ic, node->ni_chan);
     if (!channel || channel > 196)
         return;
@@ -1043,7 +1046,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_VALID_CHANNEL_COUNT(unsigned long 
     *count = 0;
     ieee80211com *ic = fHalService->get80211Controller();
     for (unsigned i = 1; i < IEEE80211_CHAN_MAX; ++i)
-        if (isset(ic->ic_chan_active, i))
+        if (isset(ic->ic_chan_active, i) && !IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i]))
             ++*count;
     return kIOReturnSuccess;
 }
@@ -1163,7 +1166,7 @@ IOReturn AirportItlwmSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelInf
     bzero(info, sizeof(*info));
     ieee80211com *ic = fHalService->get80211Controller();
     for (unsigned i = 1; i < IEEE80211_CHAN_MAX && info->count < 400; ++i) {
-        if (!isset(ic->ic_chan_active, i))
+        if (!isset(ic->ic_chan_active, i) || IEEE80211_IS_CHAN_6GHZ(&ic->ic_channels[i]))
             continue;
         const ieee80211_channel *channel = &ic->ic_channels[i];
         auto &entry = info->channels[info->count++];
@@ -1196,7 +1199,8 @@ IOReturn AirportItlwmSkywalkInterface::copyWCLChannels(void *data)
     ieee80211com *ic = fHalService->get80211Controller();
     for (unsigned i = 1; i <= IEEE80211_CHAN_MAX; ++i) {
         const ieee80211_channel *channel = &ic->ic_channels[i];
-        if (!isset(ic->ic_chan_active, i) || !channel->ic_freq)
+        if (!isset(ic->ic_chan_active, i) || !channel->ic_freq ||
+            IEEE80211_IS_CHAN_6GHZ(channel))
             continue;
         AirportWCL::appendChannel(*info, i, IEEE80211_IS_CHAN_5GHZ(channel),
             channel->ic_flags & IEEE80211_CHAN_DFS,

@@ -299,7 +299,9 @@ ieee80211_ifdetach(struct _ifnet *ifp)
 u_int
 ieee80211_mhz2ieee(u_int freq, u_int flags)
 {
-    if (flags & IEEE80211_CHAN_2GHZ) {    /* 2GHz band */
+    if (flags & IEEE80211_CHAN_6GHZ) {    /* 6GHz band */
+        return (freq - 5950) / 5;
+    } else if (flags & IEEE80211_CHAN_2GHZ) {    /* 2GHz band */
         if (freq == 2484)
             return 14;
         if (freq < 2484)
@@ -323,6 +325,16 @@ ieee80211_mhz2ieee(u_int freq, u_int flags)
  * Convert channel to IEEE channel number.
  */
 u_int
+ieee80211_chan2hw(struct ieee80211com *ic, const struct ieee80211_channel *c)
+{
+    u_int idx = ieee80211_chan2ieee(ic, c);
+
+    if (c != IEEE80211_CHAN_ANYC && IEEE80211_IS_CHAN_6GHZ(c))
+        return IEEE80211_6GHZ_HWCHAN(idx);
+    return idx;
+}
+
+u_int
 ieee80211_chan2ieee(struct ieee80211com *ic, const struct ieee80211_channel *c)
 {
     struct _ifnet *ifp = &ic->ic_if;
@@ -341,7 +353,9 @@ ieee80211_chan2ieee(struct ieee80211com *ic, const struct ieee80211_channel *c)
 u_int
 ieee80211_ieee2mhz(u_int chan, u_int flags)
 {
-    if (flags & IEEE80211_CHAN_2GHZ) {    /* 2GHz band */
+    if (flags & IEEE80211_CHAN_6GHZ) {    /* 6GHz band */
+        return 5950 + (chan*5);
+    } else if (flags & IEEE80211_CHAN_2GHZ) {    /* 2GHz band */
         if (chan == 14)
             return 2484;
         if (chan < 14)
