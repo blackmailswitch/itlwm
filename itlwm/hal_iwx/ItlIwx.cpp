@@ -121,6 +121,18 @@
 #include <net/ethernet.h>
 
 #include <sys/_task.h>
+#include <pexpert/pexpert.h>
+
+/*
+ * Bisect switches for the 6 GHz work, boot-arg itlwm_6g=<mask> (default 0 = off):
+ *   1  MCC probes at init (PROBE-ONLY loop)
+ *   2  apply the firmware-requested MCC from the CHUB notification
+ *   4  scan 6 GHz PSC channels
+ */
+static uint32_t iwx_6g_mask = 0;
+#define IWX_6G_PROBES 1
+#define IWX_6G_MCC_TASK 2
+#define IWX_6G_SCAN 4
 #include <sys/pcireg.h>
 #include <net80211/ieee80211_priv.h>
 #include <net/if_llc.h>     /* TX A-MSDU subframes (LLC/SNAP) */
@@ -8212,7 +8224,7 @@ iwx_umac_scan_fill_channels(struct iwx_softc *sc,
         if (is6g) {
             /* 6 GHz: passive scan of the PSC channels, on full scans only. */
             uint8_t hw = IEEE80211_6GHZ_HWCHAN(ieee80211_chan2ieee(ic, c));
-            if (bgscan || join_chan || (hw % 16) != 5 ||
+            if (!(iwx_6g_mask & IWX_6G_SCAN) || bgscan || join_chan || (hw % 16) != 5 ||
                 !isset(sc->sc_ucode_api, IWX_UCODE_TLV_API_SCAN_EXT_CHAN_VER))
                 continue;
 #ifdef AIRPORT_WCL
@@ -9079,6 +9091,8 @@ iwx_mcc_update(struct iwx_softc *sc, struct iwx_mcc_chub_notif *notif)
     sc->sc_chub_alpha2[1] = le16toh(notif->mcc) & 0xff;
     sc->sc_chub_alpha2[2] = '\0';
     sc->sc_chub_source = notif->source_id;
+    if (!(iwx_6g_mask & IWX_6G_MCC_TASK))
+        return;
     ItlIwx *that = container_of(sc, ItlIwx, com);
     that->iwx_add_task(sc, systq, &sc->mcc_task);
 }
@@ -11435,6 +11449,11 @@ iwx_init_hw(struct iwx_softc *sc)
         goto err;
     }
     
+    {
+        uint32_t v = 0;
+        iwx_6g_mask = PE_parse_boot_argn("itlwm_6g", &v, sizeof(v)) ? v : 0;
+        XYLog("itlwm_6g mask=0x%x\n", iwx_6g_mask);
+    }
     if (sc->sc_nvm.lar_enabled) {
         err = iwx_send_update_mcc_cmd(sc, "ZZ");
         if (err) {
@@ -11443,7 +11462,7 @@ iwx_init_hw(struct iwx_softc *sc)
             goto err;
         }
         /* PROBE ONLY: see whether a real country unlocks 6 GHz channels. */
-        {
+        if (iwx_6g_mask & IWX_6G_PROBES) {
             static const char *cc[] = { "00", "US" };
             static const int src[] = { IWX_MCC_SOURCE_OLD_FW, IWX_MCC_SOURCE_3G_LTE_HOST,
                 IWX_MCC_SOURCE_3G_LTE_DEVICE, IWX_MCC_SOURCE_DEFAULT,
@@ -13216,7 +13235,7 @@ const struct iwl_cfg iwlax211_2ax_cfg_so_gf_a0_long = {
 
 const struct iwl_cfg iwlax210_2ax_cfg_ty_gf_a0 = {
     .name = "Intel(R) Wi-Fi 6 AX210 160MHz",
-    .fwname = "iwlwifi-ty-a0-gf-a0-66.ucode", /* TEST: same fw as Linux, where 6 GHz works */
+    .fwname = "iwlwifi-ty-a0-gf-a0-68.ucode", 
     .uhb_supported = 1,
     .device_family = IWX_DEVICE_FAMILY_AX210,
     .num_rbds = IWL_NUM_RBDS_AX210_HE,
